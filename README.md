@@ -36,7 +36,7 @@ unzip graviteam-tactics-multiplayer.zip
 On Windows, extract both zips into the game folder and start the game as usual.
 
 On Linux, set the Steam launch options to `WINEDLLOVERRIDES="dinput8,dbghelp=n,b" %command%` for the first start.
-The modkit then saves this setting. After that, the launch options can be empty again.
+The modkit saves this setting. Then clear the launch options.
 
 ## Usage
 
