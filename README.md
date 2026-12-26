@@ -11,7 +11,7 @@ Mod for Graviteam Tactics: Tunisia 1943 and Mius-Front that lets 2 to 8 players 
 ## Features
 
 - Together against the computer, or one side against the other, in the missions that come with the game.
-- The list of servers and the lobby are in the main menu.
+- The list of servers and the lobby are in the main menu. [The same list on the web](https://tactics.mattfor.com).
 - All players place their squads at the same time. Each one commands his own platoons.
 - Direct Control works: the others see the vehicle or soldier that you steer.
 - The connection goes from player to player and is encrypted. A server can have a password.

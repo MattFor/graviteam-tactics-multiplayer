@@ -4,6 +4,9 @@ The hub is the list of open servers. It also passes the addresses of two players
 [hub/hub.py](../hub/hub.py), and needs Python 3.11 or later and nothing else. It keeps the list in memory, and it never
 sees a battle.
 
+With the folder [hub/site](../hub/site) next to it, the hub also has a web page: the open servers, the mods and their
+installation. The hub reads this folder at its start. Without the folder there is no page.
+
 ```sh
 HUB_PORT=8091 python3 hub/hub.py
 ```

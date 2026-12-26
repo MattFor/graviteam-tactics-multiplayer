@@ -7,17 +7,21 @@ HUB_PORT   the port, 0 for a free one
 HUB_HOST   the address to listen on, 127.0.0.1 if not set
 HUB_PROXY  the reverse proxy: addresses or networks with commas. Only these may name a client in X-Forwarded-For.
 HUB_LAN    the hub's own network, if players are in it: the hub sees no public address for them and believes theirs.
+
+The files in site/ next to this file are the web page. Without them the hub is only the list for the game.
 """
 
 import asyncio
 import hashlib
 import hmac
+import html
 import http.client
 import io
 import ipaddress
 import json
 import logging
 import os
+import pathlib
 import random
 import re
 import secrets
@@ -45,6 +49,18 @@ def networks(name):
 PROXY = networks("HUB_PROXY")
 LAN = networks("HUB_LAN")
 HOME = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+
+KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".webp": "image/webp"}
+SITE = {
+	"/" + file.name: (f"{KINDS[file.suffix]}; charset=utf-8", file.read_bytes())
+	for file in pathlib.Path(__file__).with_name("site").glob("*.*")
+	if file.suffix in KINDS
+}
+POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
+POLICY += "form-action 'none'; frame-ancestors 'none'"
+GAMES = {"tunisia": "Tunisia 1943", "mius": "Mius-Front"}
+NOBODY = '<p class="none">No server is open now. When a player opens one in the game, it appears here.</p>'
+MODES = {"coop": "together", "versus": "against each other"}
 
 servers = {}
 recent = OrderedDict()  # (what, address) to the times of its requests
@@ -166,6 +182,26 @@ def show(query):
 	return found
 
 
+def page():
+	"""The web page with the open servers. The names come from strangers, so html.escape goes over each field."""
+	rows = []
+	for server in servers.values():
+		fields = server["fields"]
+		cells = {
+			"Game": GAMES[fields["game"]],
+			"Battle": fields["mission"],
+			"Players fight": MODES[fields["mode"]],
+			"Players": f"{fields['players']} of {fields['max']}",
+			"Password": "yes" if fields["locked"] else "no",
+		}
+		line = "".join(f'<td data-name="{name}">{html.escape(text)}</td>' for name, text in cells.items())
+		rows.append(f'<tr><th scope="row">{html.escape(fields["name"])}</th>{line}</tr>')
+	heads = "".join(f'<th scope="col">{name}</th>' for name in ("Server", "Game", "Battle", "Players fight", "Players", "Password"))
+	table = f"<table><thead><tr>{heads}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+	kind, text = SITE["/index.html"]
+	return kind, text.replace(b"<!-- servers -->", (table if rows else NOBODY).encode())
+
+
 def create(body, address):
 	check(body, *SHOWN, "protocol", "endpoints")
 	if body["players"] > body["max"]:
@@ -238,10 +274,15 @@ async def answer(reader, peer):
 		return "ok"
 	headers = http.client.parse_headers(io.BytesIO(rest))
 	address = client(peer, headers)
+	if method == "GET" and path in SITE and path != "/index.html":
+		allow("file", address, 120, 10)
+		return SITE[path]
 	allow("request", address, 30, 10)
 
 	for name in [name for name, server in servers.items() if server["alive"] <= now() - SILENT_SECONDS]:
 		del servers[name]
+	if (method, path) == ("GET", "/") and "/index.html" in SITE:
+		return page()
 	match = re.fullmatch("/v1/servers(?:/([0-9a-f]{32})(/join)?)?", path)
 	if not match:
 		raise Refused(404, "no such page")
@@ -285,11 +326,18 @@ async def serve(reader, writer):
 				status, value = 431, {"error": "too large"}
 			except (ValueError, RecursionError, http.client.HTTPException):
 				status, value = 400, {"error": "wrong request"}
-			body = value.encode() if type(value) is str else encode(value)
-			kind = "text/plain" if type(value) is str else "application/json"
+			cache = "no-store"
+			if type(value) is tuple:
+				kind, body = value
+				cache = cache if kind.startswith("text/html") else "max-age=600"
+			elif type(value) is str:
+				kind, body = "text/plain", value.encode()
+			else:
+				kind, body = "application/json", encode(value)
 			writer.write(
 				f"HTTP/1.1 {status} {http.client.responses[status]}\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\n"
-				"Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n".encode()
+				f"Cache-Control: {cache}\r\nContent-Security-Policy: {POLICY}\r\nX-Content-Type-Options: nosniff\r\n"
+				"Connection: close\r\n\r\n".encode()
 				+ body
 			)
 			writer.close()

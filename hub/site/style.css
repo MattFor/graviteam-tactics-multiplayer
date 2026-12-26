@@ -1,0 +1,256 @@
+/* The colours of the game's own panels and of the mods' menu */
+:root {
+	--ground: #1b1c18;
+	--panel: #282a23;
+	--row: #31342a;
+	--line: #4b4e41;
+	--text: #e9e7dc;
+	--quiet: #b4b2a2;
+	--green: #b4d455;
+	--button: #557019;
+	color-scheme: dark;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0 auto;
+	max-width: 66rem;
+	padding: 0 1.25rem 3rem;
+	background: var(--ground);
+	color: var(--text);
+	font:
+		1.0625rem/1.55 "Segoe UI",
+		"Noto Sans",
+		"Liberation Sans",
+		Arial,
+		sans-serif;
+}
+
+header {
+	padding: 2.5rem 0 1.5rem;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	line-height: 1.2;
+	font-weight: 600;
+	text-wrap: balance;
+}
+
+h1 {
+	font-size: 2.25rem;
+}
+
+h2 {
+	font-size: 1.5rem;
+	margin-bottom: 1rem;
+}
+
+h3 {
+	font-size: 1.25rem;
+}
+
+p,
+ol {
+	max-width: 42rem;
+	text-wrap: pretty;
+}
+
+header p {
+	color: var(--quiet);
+	font-size: 1.1875rem;
+	margin: 0.75rem 0 1.25rem;
+}
+
+nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1.5rem;
+}
+
+a {
+	color: var(--green);
+	text-underline-offset: 0.2em;
+}
+
+nav a {
+	padding: 0.4rem 0;
+}
+
+a:hover {
+	color: var(--text);
+}
+
+:focus-visible {
+	outline: 2px solid var(--green);
+	outline-offset: 3px;
+}
+
+section {
+	padding: 1.75rem 0;
+	border-top: 1px solid var(--line);
+	scroll-margin-top: 0.5rem;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+	background: var(--panel);
+}
+
+th,
+td {
+	padding: 0.6rem 0.9rem;
+	text-align: left;
+	vertical-align: top;
+}
+
+thead th {
+	color: var(--quiet);
+	font-weight: 400;
+	font-size: 0.9375rem;
+}
+
+tbody tr:nth-child(odd) {
+	background: var(--row);
+}
+
+tbody th {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+td {
+	white-space: nowrap;
+}
+
+.none {
+	max-width: none;
+	margin: 0;
+	padding: 1.25rem 0.9rem;
+	background: var(--panel);
+}
+
+#stale {
+	margin: 0;
+	color: #f0b35a;
+}
+
+#stale:not(:empty) {
+	margin-top: 0.75rem;
+}
+
+article {
+	display: grid;
+	grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+	gap: 1.5rem;
+	margin-bottom: 1.75rem;
+}
+
+article:last-child {
+	margin-bottom: 0;
+}
+
+article p {
+	margin: 0.5rem 0 0.9rem;
+}
+
+img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1.25rem;
+	margin: 0;
+}
+
+.links span {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.get {
+	padding: 0.45rem 1.1rem;
+	background: var(--button);
+	color: #fff;
+	text-decoration: none;
+}
+
+.get:hover {
+	background: #6b8c22;
+	color: #fff;
+}
+
+li {
+	margin-bottom: 0.5rem;
+}
+
+code,
+kbd {
+	padding: 0.1em 0.35em;
+	background: var(--row);
+	font:
+		0.9375em Consolas,
+		"DejaVu Sans Mono",
+		monospace;
+	overflow-wrap: anywhere;
+}
+
+footer {
+	border-top: 1px solid var(--line);
+	color: var(--quiet);
+}
+
+@media (max-width: 44rem) {
+	h1 {
+		font-size: 1.875rem;
+	}
+
+	article {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.9rem;
+	}
+}
+
+@media (max-width: 58rem) {
+	/* each server becomes a block with the names of its fields */
+	thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	tbody tr {
+		display: block;
+		padding: 0.7rem 0.9rem;
+	}
+
+	tbody th,
+	tbody td {
+		display: block;
+		padding: 0;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	tbody td::before {
+		content: attr(data-name) ": ";
+		color: var(--quiet);
+	}
+}

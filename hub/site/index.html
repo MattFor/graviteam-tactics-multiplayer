@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Graviteam Tactics mods: servers and downloads</title>
+		<meta name="description" content="Open multiplayer servers and free mods for Graviteam Tactics: Tunisia 1943 and Mius-Front." />
+		<meta property="og:title" content="Graviteam Tactics mods" />
+		<meta property="og:description" content="Open multiplayer servers and free mods for Tunisia 1943 and Mius-Front." />
+		<meta property="og:image" content="https://tactics.mattfor.com/direct-control.webp" />
+		<meta name="color-scheme" content="dark" />
+		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/style.css" />
+		<script src="/list.js" defer></script>
+	</head>
+	<body>
+		<header>
+			<h1>Graviteam Tactics mods</h1>
+			<p>
+				Free mods for Tunisia 1943 and Mius-Front: battles with other players, tanks and soldiers under your own hands, a
+				minimap and cheats.
+			</p>
+			<nav aria-label="On this page">
+				<a href="#open">Servers</a>
+				<a href="#mods">Mods</a>
+				<a href="#install">Installation</a>
+			</nav>
+		</header>
+		<main>
+			<section id="open">
+				<h2>Open servers</h2>
+				<div id="servers"><!-- servers --></div>
+				<p id="stale" role="status"></p>
+				<p>
+					You join in the game: click <strong>MULTIPLAYER</strong> in its main menu. All players need the same game, and they
+					see each other's IP address.
+				</p>
+			</section>
+
+			<section id="mods">
+				<h2>Mods</h2>
+				<article>
+					<img src="/modkit.webp" width="640" height="360" alt="A Sherman fires its gun" />
+					<div>
+						<h3>Modkit</h3>
+						<p>
+							Loads the other mods, so it comes first. It changes no file of the game, and it puts the options and keys of all
+							mods in one menu. Programmers can write their own mods with it.
+						</p>
+						<p class="links">
+							<a class="get" href="https://github.com/MattFor/graviteam-tactics-modkit/releases/latest/download/graviteam-tactics-modkit.zip">Download <span>Modkit</span></a>
+							<a href="https://github.com/MattFor/graviteam-tactics-modkit">Manual and source <span>of Modkit</span></a>
+						</p>
+					</div>
+				</article>
+				<article>
+					<img src="/multiplayer.webp" width="640" height="360" alt="The main menu of Tunisia 1943 with the line MULTIPLAYER" />
+					<div>
+						<h3>Multiplayer</h3>
+						<p>
+							Battles for 2 to 8 players, together against the computer or against each other. All players place their squads at
+							the same time, and each one commands their own platoons.
+						</p>
+						<p class="links">
+							<a class="get" href="https://github.com/MattFor/graviteam-tactics-multiplayer/releases/latest/download/graviteam-tactics-multiplayer.zip">Download <span>Multiplayer</span></a>
+							<a href="https://github.com/MattFor/graviteam-tactics-multiplayer">Manual and source <span>of Multiplayer</span></a>
+						</p>
+					</div>
+				</article>
+				<article>
+					<img src="/direct-control.webp" width="640" height="360" loading="lazy" alt="A tank under the player's control fires at a target" />
+					<div>
+						<h3>Direct Control</h3>
+						<p>
+							Take over any tank, car, gun, aircraft or soldier with one key. Drive it, aim through its real sight, choose the
+							shells, or walk through the battle in first person.
+						</p>
+						<p class="links">
+							<a class="get" href="https://github.com/MattFor/graviteam-tactics-direct-control/releases/latest/download/graviteam-tactics-direct-control.zip">Download <span>Direct Control</span></a>
+							<a href="https://github.com/MattFor/graviteam-tactics-direct-control">Manual and source <span>of Direct Control</span></a>
+						</p>
+					</div>
+				</article>
+				<article>
+					<img src="/minimap.webp" width="640" height="360" loading="lazy" alt="The minimap with a tank and the view of the camera" />
+					<div>
+						<h3>Minimap</h3>
+						<p>
+							A small map in a corner of the screen: the ground, your units, and those of the enemy that your side can see. It
+							shows the whole battle or the ground around your unit.
+						</p>
+						<p class="links">
+							<a class="get" href="https://github.com/MattFor/graviteam-tactics-minimap/releases/latest/download/graviteam-tactics-minimap.zip">Download <span>Minimap</span></a>
+							<a href="https://github.com/MattFor/graviteam-tactics-minimap">Manual and source <span>of Minimap</span></a>
+						</p>
+					</div>
+				</article>
+				<article>
+					<img src="/cheat-menu.webp" width="640" height="360" loading="lazy" alt="The page of the cheats over a Sherman" />
+					<div>
+						<h3>Cheat Menu</h3>
+						<p>
+							Endless ammunition and fuel, no damage, instant loading and repairs, for one unit or your whole side. In
+							multiplayer it is off unless the host allows it.
+						</p>
+						<p class="links">
+							<a class="get" href="https://github.com/MattFor/graviteam-tactics-cheat-menu/releases/latest/download/graviteam-tactics-cheat-menu.zip">Download <span>Cheat Menu</span></a>
+							<a href="https://github.com/MattFor/graviteam-tactics-cheat-menu">Manual and source <span>of Cheat Menu</span></a>
+						</p>
+					</div>
+				</article>
+			</section>
+
+			<section id="install">
+				<h2>Installation</h2>
+				<ol>
+					<li>Download the modkit and the mods that you want.</li>
+					<li>In Steam, right-click the game and choose Manage, then Browse local files.</li>
+					<li>Extract all the zip files into this folder.</li>
+					<li>
+						Only on Linux: set the launch options of the game to
+						<code>WINEDLLOVERRIDES="dinput8,dbghelp=n,b" %command%</code> for the first start.
+					</li>
+					<li>Start the game. The <kbd>Insert</kbd> key opens the options of the mods.</li>
+				</ol>
+				<p>
+					To remove everything, delete <code>dinput8.dll</code>, <code>dbghelp.dll</code> and the folder <code>modkit</code>.
+				</p>
+				<p>The mods are tested on Linux with Proton. Nobody has tested them on Windows yet.</p>
+			</section>
+		</main>
+		<footer>
+			<p>
+				Made by <a href="https://mattfor.com">MattFor</a>. The mods are open source under the MIT licence. This project is
+				not affiliated with Graviteam.
+			</p>
+		</footer>
+	</body>
+</html>

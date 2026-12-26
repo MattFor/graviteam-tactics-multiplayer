@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- A web page at <https://tactics.mattfor.com> with the open servers, the mods and their installation.
+
 ## [1.1.0] - 16:55 CET 26-12-2026
 
 ### Added
