@@ -6,7 +6,7 @@
 
 Mod for Graviteam Tactics: Tunisia 1943 and Mius-Front that lets 2 to 8 players fight a battle over the internet.
 
-![Four views of the mod: the list of servers, the lobby, the deployment of two players and the result](docs/images/showcase.png)
+![Four views of the mod: the list of servers, the lobby with two players, the deployment, and a tank under Direct Control in the battle](docs/images/showcase.png)
 
 ## Features
 
