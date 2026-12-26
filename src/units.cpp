@@ -128,7 +128,8 @@ bool units::put_places( writer& w, int size, const filter& which )
 		{
 			what = ( man.alive ? 2 : 0 ) | ( man.on_foot ? 4 : 0 );
 			x = man.position[0], z = man.position[2], yaw = man.yaw;
-			gt->unit_damage_get( unit, &health, 1 );
+			// below 0.5 the engine puts him out of action, so the byte stays on the same side of it
+			health        = ( uint8_t )( man.health < 0.5f ? std::clamp( man.health * 255, 0.0f, 127.0f ) : std::clamp( man.health * 255, 128.0f, 255.0f ) );
 			void* vehicle = man.on_foot ? nullptr : gt->vehicle_of( unit );
 			inside        = vehicle ? ( uint16_t )orders::name_of( vehicle ).uid : ( uint16_t )0;
 			seat          = vehicle ? ( uint8_t )gt->vehicle_seat( unit ) : ( uint8_t )0;

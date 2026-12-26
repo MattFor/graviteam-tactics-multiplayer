@@ -15,7 +15,8 @@ HUB_PORT=8091 python3 hub/hub.py
 | `HUB_PROXY` | The reverse proxy, as addresses or networks with commas. Only it may name a client   |
 | `HUB_LAN`   | The hub's own network, if players are in it. The hub sees no public address for them |
 
-The mod speaks HTTPS only, so a web server stands in front. For Caddy:
+The mod speaks HTTPS only, except to `http://localhost:PORT` for a test on one PC. So a web server stands in front. For
+Caddy:
 
 ```
 tactics.example.com {

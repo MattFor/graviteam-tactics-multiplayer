@@ -33,7 +33,7 @@ enum class hub_task
 struct hub_answer
 {
 	hub_task                task;
-	int                     status;  // 200 is good. 0: no connection, a wrong certificate or a wrong answer. Others are of HTTP
+	int                     status;  // 200 is good. Below 0: an error of WinHTTP, such as -12175 for a wrong certificate. 0: a wrong answer. Others are of HTTP
 	std::vector<hub_server> servers; // list
 	uint8_t                 id[16];  // create
 	std::vector<hub_guest>  joins;   // update: give each one to net_expect
@@ -42,7 +42,7 @@ struct hub_answer
 
 struct hub;
 
-hub* hub_open( const char* url ); // "https://hub.example". Null: not an https address
+hub* hub_open( const char* url ); // "https://hub.example", or "http://localhost:PORT" for a hub on this PC. Null: another kind of address
 void hub_close( hub* h );         // ends the own entry too, in the background
 
 // Each gives one hub_answer later. False: eight requests wait already.

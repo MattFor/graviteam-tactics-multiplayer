@@ -186,7 +186,7 @@ namespace
 			page::servers( lines, found_count );
 			if ( now == step::idle )
 			{
-				a.status != 200 ? page::status( "The server list does not answer" ) : page::status( found_count ? "Choose a server" : "No servers now" );
+				a.status != 200 ? page::status( "The server list does not answer (error %d)", abs( a.status ) ) : page::status( found_count ? "Choose a server" : "No servers now" );
 			}
 			return;
 		}
@@ -196,6 +196,7 @@ namespace
 		}
 		if ( a.status != 200 )
 		{
+			gt->log( "multiplayer: the server list answers %d", a.status );
 			return leave( a.status == 404 ? "This server is gone" : a.status == 429 ? "Too many tries: wait a minute"
 			                                                                        : "The server list does not answer" );
 		}
@@ -396,7 +397,7 @@ namespace
 		snprintf( mission, sizeof mission, "%s", c.what->name );
 		if ( !load_mission() )
 		{
-			return page::status( "This battle cannot be read" );
+			return page::status( "The game cannot read this battle yet. Try again" );
 		}
 		if ( open() )
 		{

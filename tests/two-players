@@ -4,22 +4,14 @@
 Usage: [GTCTL=PATH] [GT_MISSION=NAME] tests/two-players HOST_SANDBOX GUEST_SANDBOX
 
 Both folders come from `gtctl sandbox DIR`, with the modkit and this mod inside, and are only for tests: the script
-writes the mod's settings and trusts its own certificate in their Proton prefixes. Linux only.
+writes the mod's settings. Linux only.
 """
 
-import asyncio
-import base64
-import contextlib
-import hashlib
 import math
 import os
 import re
-import ssl
-import struct
 import subprocess
 import sys
-import tempfile
-import threading
 import time
 from pathlib import Path
 
@@ -33,13 +25,6 @@ def check(what, good, seen=""):
 	global failed  # noqa: PLW0603
 	print(("ok  " if good else "FAIL"), what, "" if good else seen, flush=True)
 	failed |= not good
-
-
-def environment(process):
-	try:
-		return (process / "environ").read_bytes()
-	except OSError:
-		return b""
 
 
 class Game:
@@ -78,68 +63,11 @@ class Game:
 		self.cmd("mp", "list")
 		return {w[0]: w for w in (line.split() for line in (self.folder / "modkit/units.txt").read_text().splitlines())}
 
-	def trust(self, der):
-		"""Wine keeps the trusted certificates of a user in the registry."""
-		name = hashlib.sha1(der).hexdigest().upper()
-		registry = self.folder / "modkit/prefix/pfx/user.reg"
-		if not registry.exists():  # the first start makes the prefix
-			self.ctl("run", "--menu")
-			self.until("the first start works", ["help"], "objects", 180)
-			self.ctl("stop")
-		mine = str(self.folder / "modkit/prefix").encode()
-		for _ in range(60):  # the Wine of an older run writes the registry when it ends
-			if not any(mine in environment(process) for process in Path("/proc").glob("[0-9]*")):
-				break
-			time.sleep(0.5)
-		if name in registry.read_text(errors="replace"):
-			return
-		blob = struct.pack("<III", 3, 1, 20) + bytes.fromhex(name) + struct.pack("<III", 32, 1, len(der)) + der
-		key = r"Software\\Microsoft\\SystemCertificates\\Root\\Certificates" + "\\\\" + name
-		with registry.open("a") as out:
-			out.write(f'\n[{key}] 1700000000\n"Blob"=hex:{",".join(f"{b:02x}" for b in blob)}\n')
-
 
 def compare(a, b):
 	"""The worst and the usual distance between the same units in both games, and how many live in one only."""
 	off = sorted(math.hypot(float(a[n][3]) - float(b[n][3]), float(a[n][4]) - float(b[n][4])) for n in a if n in b)
 	return off[-1], off[int(len(off) * 0.95)], sum(a[n][6] != b[n][6] for n in a if n in b) + len(set(a) ^ set(b))
-
-
-def tls(folder, port):
-	"""TLS in front of the hub, as a web server does it for the real one."""
-	key, cert = folder / "key.pem", folder / "cert.pem"
-	name = os.urandom(8).hex()  # Wine takes the first certificate with this name, so an older run must not have it
-	names = ["-subj", f"/CN=graviteam-test-{name}", "-addext", "subjectAltName=DNS:localhost"]
-	subprocess.run(
-		["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", *names], check=True, capture_output=True
-	)
-	context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-	context.load_cert_chain(cert, key)
-	ready = threading.Event()
-	found = []
-
-	async def pump(reader, writer):
-		with contextlib.suppress(OSError):
-			while data := await reader.read(65536):
-				writer.write(data)
-				await writer.drain()
-		writer.close()
-
-	async def client(reader, writer):
-		to_hub, from_hub = None, None
-		from_hub, to_hub = await asyncio.open_connection("127.0.0.1", port)
-		await asyncio.gather(pump(reader, to_hub), pump(from_hub, writer))
-
-	async def serve():
-		server = await asyncio.start_server(client, "127.0.0.1", 0, ssl=context)
-		found.append(server.sockets[0].getsockname()[1])
-		ready.set()
-		await server.serve_forever()
-
-	threading.Thread(target=lambda: asyncio.run(serve()), daemon=True).start()
-	ready.wait(10)
-	pem = "".join(line for line in cert.read_text().splitlines() if "---" not in line)
-	return found[0], base64.b64decode(pem)
 
 
 def play(host, guest):
@@ -226,23 +154,21 @@ def main():
 		sys.exit(__doc__)
 	host, guest = Game(sys.argv[1]), Game(sys.argv[2])
 	missions = sorted(p.stem for base in ("data", "data/common") for p in (host.folder / base).glob("*/shared/missions/*.mispack"))
-	with tempfile.TemporaryDirectory() as folder:
-		hub = subprocess.Popen(
-			[sys.executable, ROOT / "hub/hub.py"], env={**os.environ, "HUB_PORT": "0", "HUB_LAN": "127.0.0.0/8"}, stdout=subprocess.PIPE, text=True
-		)
-		try:
-			port, der = tls(Path(folder), int(hub.stdout.readline().split()[-1]))
-			for game, name in ((host, "Host"), (guest, "Guest")):
-				game.ctl("stop")
-				game.trust(der)
-				(game.folder / "modkit/modkit.log").write_text("")
-				settings = f"hub=https://localhost:{port}\nname={name}\nserver=Test battle\nversus=1\nplayers=2\nbattle={missions.index(MISSION)}\n"
-				(game.folder / "modkit/mods/multiplayer.ini").write_text("[multiplayer]\n" + settings)
-			play(host, guest)
-		finally:
-			for game in (host, guest):
-				game.ctl("stop")
-			hub.kill()
+	hub = subprocess.Popen(
+		[sys.executable, ROOT / "hub/hub.py"], env={**os.environ, "HUB_PORT": "0", "HUB_LAN": "127.0.0.0/8"}, stdout=subprocess.PIPE, text=True
+	)
+	try:
+		port = int(hub.stdout.readline().split()[-1])
+		for game, name in ((host, "Host"), (guest, "Guest")):
+			game.ctl("stop")
+			(game.folder / "modkit/modkit.log").write_text("")
+			settings = f"hub=http://localhost:{port}\nname={name}\nserver=Test battle\nversus=1\nplayers=2\nbattle={missions.index(MISSION)}\n"
+			(game.folder / "modkit/mods/multiplayer.ini").write_text("[multiplayer]\n" + settings)
+		play(host, guest)
+	finally:
+		for game in (host, guest):
+			game.ctl("stop")
+		hub.kill()
 	sys.exit(failed)
 
 

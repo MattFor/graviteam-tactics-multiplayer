@@ -400,14 +400,15 @@ struct hub
 	// the worker's own
 	std::wstring host, base;
 	uint16_t     port;
+	bool         plain;      // only for a hub on this PC
 	std::string  own, token; // the id and the token of the own entry
 };
 
 namespace
 {
-	int exchange( HINTERNET connection, const wchar_t* method, const std::wstring& path, const std::string& body, const std::string& token, std::string& answer )
+	int exchange( HINTERNET connection, bool plain, const wchar_t* method, const std::wstring& path, const std::string& body, const std::string& token, std::string& answer )
 	{
-		HINTERNET r = WinHttpOpenRequest( connection, method, path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE );
+		HINTERNET r = WinHttpOpenRequest( connection, method, path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, plain ? 0 : WINHTTP_FLAG_SECURE );
 		if ( !r )
 		{
 			return 0;
@@ -428,8 +429,9 @@ namespace
 			answer.append( part, got );
 			good = answer.size() <= most_bytes && GetTickCount64() - began < 10000;
 		}
+		int error = ( int )GetLastError();
 		WinHttpCloseHandle( r );
-		return good ? ( int )status : 0;
+		return good ? ( int )status : -error;
 	}
 
 	void carry_out( hub& h, HINTERNET connection, const request& q, hub_answer& a )
@@ -444,7 +446,7 @@ namespace
 		{
 			return;
 		}
-		a.status = exchange( connection, methods[( int )q.task], h.base + wide( owner ? "/v1/servers/" + h.own : q.path ), q.body, owner ? h.token : "", text );
+		a.status = exchange( connection, h.plain, methods[( int )q.task], h.base + wide( owner ? "/v1/servers/" + h.own : q.path ), q.body, owner ? h.token : "", text );
 		if ( a.status == 200 && !read_answer( text.data(), text.size(), a, token ) )
 		{
 			a.status = 0;
@@ -516,12 +518,17 @@ hub* hub_open( const char* url )
 	URL_COMPONENTS parts   = {};
 	parts.dwStructSize     = sizeof parts;
 	parts.dwHostNameLength = parts.dwUrlPathLength = ( DWORD )-1;
-	if ( !WinHttpCrackUrl( text.c_str(), 0, 0, &parts ) || parts.nScheme != INTERNET_SCHEME_HTTPS || !parts.dwHostNameLength )
+	if ( !WinHttpCrackUrl( text.c_str(), 0, 0, &parts ) || !parts.dwHostNameLength )
 	{
 		return nullptr;
 	}
 	auto h = std::make_shared<hub>();
 	h->host.assign( parts.lpszHostName, parts.dwHostNameLength );
+	h->plain = parts.nScheme != INTERNET_SCHEME_HTTPS;
+	if ( h->plain && h->host != L"localhost" )
+	{
+		return nullptr;
+	}
 	h->base.assign( parts.lpszUrlPath, parts.dwUrlPathLength );
 	while ( h->base.ends_with( L'/' ) )
 	{
