@@ -210,7 +210,7 @@ tbody tr:nth-child(odd) {
 
 article {
 	display: grid;
-	grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
 	gap: 1.5rem;
 	margin-bottom: 1.75rem;
 }
@@ -252,40 +252,106 @@ figure {
 }
 
 figcaption {
-	padding: 0.7rem 10rem 0.4rem 0;
-	min-height: 2.75rem;
+	padding-top: 0.6rem;
 	color: var(--quiet);
 }
 
+/* the buttons and the counter lie over the picture */
 .turn {
+	position: absolute;
+	inset: 0 0 auto;
+	aspect-ratio: 16 / 9;
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
-	gap: 0.75rem;
-	margin-top: 0.4rem;
-	color: var(--quiet);
+	justify-content: space-between;
+	pointer-events: none;
 }
 
-.pictures .turn {
-	position: absolute;
-	right: 0;
-	bottom: 0;
+.turn button,
+.turn span,
+.close {
+	border: 0;
+	background: rgb(27 28 24 / 0.78);
+	color: var(--text);
+}
+
+.turn button,
+.close {
+	padding: 0 0 0.25rem;
+	font: 2rem/1 sans-serif;
+	cursor: pointer;
+	pointer-events: auto;
 }
 
 .turn button {
-	width: 2.25rem;
-	height: 2.25rem;
-	padding: 0 0 0.2rem;
-	border: 0;
-	background: var(--row);
-	color: var(--text);
-	font: 1.5rem/1 sans-serif;
-	cursor: pointer;
+	width: 2.5rem;
+	height: 4rem;
 }
 
-.turn button:hover {
+.turn button:hover,
+.close:hover {
 	background: var(--button);
 	color: #fff;
+}
+
+.turn span {
+	position: absolute;
+	top: 0;
+	right: 0;
+	padding: 0.15rem 0.6rem;
+	font-size: 0.9375rem;
+}
+
+.strip a {
+	display: block;
+	cursor: zoom-in;
+}
+
+.strip :focus-visible,
+.turn :focus-visible {
+	outline-offset: -3px;
+}
+
+/* the large view: as wide as the window, or as high */
+.viewer {
+	width: min(98vw, (100vh - 5rem) * 16 / 9);
+	max-width: none;
+	max-height: none;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	background: none;
+	color: var(--text);
+}
+
+.viewer::backdrop {
+	background: rgb(10 10 8 / 0.92);
+}
+
+@media (min-width: 44rem) {
+	.viewer .turn button {
+		width: 3.5rem;
+		height: 6rem;
+		font-size: 3rem;
+	}
+}
+
+.viewer .turn span {
+	right: 3rem;
+	height: 3rem;
+	padding: 0.7rem 0.9rem;
+}
+
+.close {
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 3rem;
+	height: 3rem;
+}
+
+body:has(.viewer) {
+	overflow: hidden;
 }
 
 @media (prefers-reduced-motion: no-preference) {

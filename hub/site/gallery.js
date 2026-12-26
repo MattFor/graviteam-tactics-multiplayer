@@ -1,6 +1,7 @@
-// Adds buttons and a counter to each strip of pictures. Without this script the strip still scrolls.
-for (const gallery of document.querySelectorAll(".gallery")) {
-	const strip = gallery.querySelector(".strip");
+// Puts buttons and a counter over each strip of pictures, and opens a large view after a click on a picture.
+// Without this script the strip still scrolls, and a click opens the picture file.
+function control(box) {
+	const strip = box.querySelector(".strip");
 	const total = strip.children.length;
 	const place = document.createElement("span");
 	const bar = document.createElement("div");
@@ -11,17 +12,15 @@ for (const gallery of document.querySelectorAll(".gallery")) {
 	const show = () => {
 		place.textContent = `${at + 1} of ${total}`;
 	};
-	const button = (sign, words, step) => {
-		const made = document.createElement("button");
-		made.type = "button";
-		made.textContent = sign;
-		made.setAttribute("aria-label", `${words}: ${strip.getAttribute("aria-label")}`);
-		made.addEventListener("click", () => {
-			at = (at + step + total) % total;
-			strip.scrollTo({ left: at * strip.clientWidth });
-			show();
-		});
-		return made;
+	const step = (by) => {
+		at = (at + by + total) % total;
+		strip.scrollTo({ left: at * strip.clientWidth });
+		show();
+	};
+	const jump = (to) => {
+		at = to;
+		strip.scrollTo({ left: at * strip.clientWidth, behavior: "instant" });
+		show();
 	};
 
 	// a swipe or a key also moves the strip; the counter follows when it stands still
@@ -32,7 +31,80 @@ for (const gallery of document.querySelectorAll(".gallery")) {
 			show();
 		}, 100);
 	});
-	bar.append(button("\u2039", "Previous picture", -1), place, button("\u203a", "Next picture", 1));
-	gallery.append(bar);
+	const name = strip.getAttribute("aria-label");
+	bar.append(
+		button("\u2039", `Previous picture: ${name}`, () => step(-1)),
+		place,
+		button("\u203a", `Next picture: ${name}`, () => step(1)),
+	);
+	box.append(bar);
 	show();
+	return { step, jump, at: () => at };
+}
+
+function button(sign, words, click) {
+	const made = document.createElement("button");
+	made.type = "button";
+	made.textContent = sign;
+	made.setAttribute("aria-label", words);
+	made.addEventListener("click", click);
+	return made;
+}
+
+function enlarge(small, name, links, first) {
+	const viewer = document.createElement("dialog");
+	viewer.className = "viewer";
+	viewer.setAttribute("aria-label", name);
+	const box = document.createElement("div");
+	box.className = "gallery";
+	const strip = document.createElement("div");
+	strip.className = "strip";
+	strip.setAttribute("aria-label", name);
+	for (const link of links) {
+		const figure = document.createElement("figure");
+		const picture = new Image(1600, 900);
+		const caption = document.createElement("figcaption");
+		picture.loading = "lazy";
+		picture.src = link.href;
+		picture.alt = link.querySelector("img").alt;
+		caption.textContent = picture.alt;
+		figure.append(picture, caption);
+		strip.append(figure);
+	}
+	box.append(strip);
+	const large = control(box);
+	const close = button("\u00d7", "Close", () => viewer.close());
+	close.className = "close";
+	box.append(close);
+	viewer.append(box);
+	viewer.addEventListener("click", (event) => event.target === viewer && viewer.close());
+	viewer.addEventListener("keydown", (event) => {
+		const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+		if (by) {
+			event.preventDefault();
+			large.step(by);
+		}
+	});
+	viewer.addEventListener("close", () => {
+		small.jump(large.at());
+		viewer.remove();
+	});
+	document.body.append(viewer);
+	viewer.showModal();
+	large.jump(first);
+}
+
+for (const box of document.querySelectorAll(".gallery")) {
+	const small = control(box);
+	const name = box.querySelector(".strip").getAttribute("aria-label");
+	const links = [...box.querySelectorAll(".strip a")];
+	links.forEach((link, i) =>
+		link.addEventListener("click", (event) => {
+			if (event.ctrlKey || event.metaKey || event.shiftKey) {
+				return;
+			}
+			event.preventDefault();
+			enlarge(small, name, links, i);
+		}),
+	);
 }

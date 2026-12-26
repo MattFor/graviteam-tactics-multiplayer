@@ -4,7 +4,7 @@
 Usage: hub/build-site [--check]
 
 --check writes nothing and fails if a page in hub/site is not what this script writes. The pictures of a mod are
-hub/site/MOD-NAME.webp (1280x720) and hub/site/MOD-NAME-640.webp (640x360).
+hub/site/MOD-NAME.webp (1600x900) and hub/site/MOD-NAME-640.webp (640x360).
 """
 
 import json
@@ -224,17 +224,18 @@ def app(key):
 
 
 def gallery(key, large):
-	"""A strip of pictures that scrolls. gallery.js adds the buttons."""
+	"""A strip of pictures that scrolls. gallery.js adds the buttons and the large view."""
 	mod = MODS[key]
-	sizes = "(max-width: 68rem) 100vw, 63.5rem" if large else "(max-width: 44rem) 100vw, 20rem"
+	sizes = "(max-width: 68rem) 100vw, 63.5rem" if large else "(max-width: 44rem) 100vw, 30rem"
 	figures = []
 	for i, (name, text) in enumerate(mod["pictures"].items()):
 		lazy = "" if large and i == 0 else ' loading="lazy"'
-		picture = f'<img src="/{key}-{name}-640.webp" srcset="/{key}-{name}-640.webp 640w, /{key}-{name}.webp 1280w" sizes="{sizes}" width="1280" height="720"{lazy} alt="{escape(text)}" />'
+		full = f"/{key}-{name}.webp"
+		picture = f'<a href="{full}"><img src="/{key}-{name}-640.webp" srcset="/{key}-{name}-640.webp 640w, {full} 1600w" sizes="{sizes}" width="1600" height="900"{lazy} alt="{escape(text)}" /></a>'
 		figures.append(f"<figure>{picture}<figcaption>{escape(text)}</figcaption></figure>" if large else picture)
 	strip = "\n\t\t\t\t\t\t".join(figures)
 	return f'''<div class="gallery">
-					<div class="strip" role="region" aria-label="Pictures of {mod["name"]}" tabindex="0">
+					<div class="strip" role="region" aria-label="Pictures of {mod["name"]}">
 						{strip}
 					</div>
 				</div>'''
@@ -426,7 +427,7 @@ def mod_page(key):
 				</nav>
 			</section>'''
 	picture, alt = next(iter(mod["pictures"].items()))
-	return page(key, f"{name}: mod for Mius-Front and Tunisia 1943", mod["text"], (f"{key}-{picture}.webp", 1280, 720, alt), about, left, main)
+	return page(key, f"{name}: mod for Mius-Front and Tunisia 1943", mod["text"], (f"{key}-{picture}.webp", 1600, 900, alt), about, left, main)
 
 
 def main():
