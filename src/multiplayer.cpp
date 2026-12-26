@@ -15,6 +15,12 @@ namespace
 {
 	const gtm_api* gt;
 
+	// The game draws nothing while another window is in front, but the lobby must go on.
+	void CALLBACK background( HWND, UINT, UINT_PTR, DWORD )
+	{
+		lobby::frame();
+	}
+
 	void render( void*, void*, void* )
 	{
 		lobby::frame();
@@ -76,6 +82,7 @@ extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 		lobby::start( gt );
 		menu_line::start( gt );
 		gt->on_message( "i_cursor", "cursor", "render", GTM_AFTER, render, nullptr );
+		SetTimer( nullptr, 0, 100, background );
 	}
 	return 0;
 }

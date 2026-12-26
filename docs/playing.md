@@ -10,6 +10,8 @@ host's state several times in a second. If the host leaves, each player goes on 
 - An order takes the time to the host and back before the units obey.
 - A unit takes orders only from the player who commands it, also in the same side.
 - A battle in this mod changes no campaign and no saved progress.
+- The game stops while another window is in front. If the host changes to another window in the battle, all players wait.
+  In the menu the server stays open.
 
 ## No connection
 
@@ -17,6 +19,7 @@ The mod finds the public address of both players and opens a way through their r
 so it fails when both routers give each connection another port. This is common in mobile networks and some companies.
 
 - Let the player with the simpler network open the server.
+- Windows can ask if the game may use the network. The mod also works while Windows blocks incoming connections.
 - A VPN that puts both PCs in one network, such as Tailscale or ZeroTier, also works.
 
 "Wrong password, or the server is full" is one message, because the host does not say which.

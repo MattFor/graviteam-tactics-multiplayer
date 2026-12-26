@@ -391,7 +391,6 @@ def index():
 				<p>
 					To remove everything, delete <code>dinput8.dll</code>, <code>dbghelp.dll</code> and the folder <code>modkit</code>.
 				</p>
-				<p>The mods are tested on Linux with Proton, and not on Windows yet.</p>
 			</section>'''
 	image = ("og.jpg", 1200, 630, MODS["direct-control"]["pictures"]["tank"])
 	return page("", f"{TITLE}: multiplayer, direct control, minimap", SERVER_TEXT, image, [about], left, main)

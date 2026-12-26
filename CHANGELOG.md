@@ -11,6 +11,10 @@
 
 - The texts in the game are neutral: `Player name`, `Place the units, then start the battle`.
 
+### Fixed
+
+- A server opens and stays open while another window is in front of the game.
+
 ## [1.1.0] - 16:55 CET 26-12-2026
 
 ### Added
