@@ -116,11 +116,11 @@ h3 {
 
 p,
 ol {
-	max-width: 42rem;
 	text-wrap: pretty;
 }
 
 h1 + p {
+	text-wrap: balance;
 	color: var(--quiet);
 	font-size: 1.1875rem;
 	margin: 0.75rem 0 1.25rem;
@@ -193,7 +193,6 @@ tbody tr:nth-child(odd) {
 }
 
 .none {
-	max-width: none;
 	margin: 0;
 	padding: 1.25rem 0.9rem;
 	background: var(--panel);

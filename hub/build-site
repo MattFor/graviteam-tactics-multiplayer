@@ -366,7 +366,7 @@ def index():
 				<div id="servers"><!-- servers --></div>
 				<p id="stale" role="status"></p>
 				<p>
-					To join a server, click <strong>MULTIPLAYER</strong> in the main menu of the game. All players need the same game and
+					To join, click <strong>MULTIPLAYER</strong> in the game's main menu. All players need the same game and
 					see each other's IP address.
 				</p>
 			</section>
@@ -383,8 +383,8 @@ def index():
 					<li>In Steam, right-click the game and choose Manage, then Browse local files.</li>
 					<li>Extract all the zip files into this folder.</li>
 					<li>
-						Only on Linux: set the launch options of the game to
-						<code>WINEDLLOVERRIDES="dinput8,dbghelp=n,b" %command%</code> for the first start.
+						Only on Linux: for the first start, set the launch options to
+						<code>WINEDLLOVERRIDES="dinput8,dbghelp=n,b" %command%</code>.
 					</li>
 					<li>Start the game. The <kbd>Insert</kbd> key opens the options of the mods.</li>
 				</ol>
