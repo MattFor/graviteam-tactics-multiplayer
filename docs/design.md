@@ -52,6 +52,13 @@ alone would drift apart, and corrections alone would need far more data.
   damage and ammunition are decided there.
 - Each mod can ask the modkit if a multiplayer battle runs (`session`).
 
+## The line in the main menu
+
+The game reads its menu from `tabs\menu.cfgpack` and has no function that adds a line. The table also holds `first_left`,
+a second version of the list that the game does not use. The mod loads it over the list, keeps one of its lines, and
+moves the lines of the list closer together (`src/menu-line.cpp`). When the list is not the known one, the menu stays as
+it is, and the page opens with `Insert` only.
+
 # Protocol, version 1
 
 ## Hub (HTTPS, JSON, at most 4 KB for a body)

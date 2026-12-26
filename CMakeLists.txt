@@ -14,7 +14,7 @@ add_compile_options(-Wall -Wextra -fno-exceptions -fno-rtti)
 add_link_options(-static)
 
 add_library(multiplayer SHARED
-	src/battle.cpp src/hub-client.cpp src/lobby.cpp src/multiplayer.cpp src/net.cpp src/orders.cpp src/page.cpp src/placement.cpp src/play.cpp
+	src/battle.cpp src/hub-client.cpp src/lobby.cpp src/menu-line.cpp src/multiplayer.cpp src/net.cpp src/orders.cpp src/page.cpp src/placement.cpp src/play.cpp
 	src/session.cpp src/units.cpp third_party/monocypher/monocypher.c)
 set_source_files_properties(third_party/monocypher/monocypher.c PROPERTIES LANGUAGE CXX)
 target_link_libraries(multiplayer PRIVATE ws2_32 bcrypt winhttp)

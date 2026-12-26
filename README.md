@@ -40,7 +40,7 @@ The modkit then saves this setting, and you can clear the launch options.
 
 ## Usage
 
-1. In the main menu, press `Insert` and open the page `Multiplayer`.
+1. In the main menu, click `MULTIPLAYER`.
 2. Choose a server, or set a battle and press `Open the server`. The others then see it in their list.
 3. In the lobby, choose a side and press `Ready`. The host starts the battle.
 4. Place your squads, then start the battle with the pause key. It begins when all players have done this.

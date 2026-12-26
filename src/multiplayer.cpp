@@ -1,6 +1,7 @@
 // Graviteam Tactics Multiplayer: the menu process shows the servers, the battle process plays.
 #include "battle.h"
 #include "lobby.h"
+#include "menu-line.h"
 #include "orders.h"
 #include "page.h"
 #include "placement.h"
@@ -17,6 +18,7 @@ namespace
 	void render( void*, void*, void* )
 	{
 		lobby::frame();
+		menu_line::frame();
 	}
 
 	void page_command( const char* args, char* reply, size_t size, void* )
@@ -72,6 +74,7 @@ extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 	{
 		gt->add_command( "lobby", "the page in the menu, for tests: lobby | lobby press LABEL", page_command, nullptr );
 		lobby::start( gt );
+		menu_line::start( gt );
 		gt->on_message( "i_cursor", "cursor", "render", GTM_AFTER, render, nullptr );
 	}
 	return 0;

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `MULTIPLAYER` in the list of the main menu. It opens the page with the servers.
+
 ## [1.0.0] - 16:01 CET 26-12-2026
 
 ### Added
