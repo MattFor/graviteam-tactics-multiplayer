@@ -107,6 +107,11 @@ namespace
 		return 0;
 	}
 
+	uint8_t owner_of( uint32_t code )
+	{
+		return owner_of( orders::unit{ 0, code } );
+	}
+
 	bool owns( int who, const orders::order& o )
 	{
 		return std::all_of( o.units, o.units + o.count, [&]( const orders::unit& u ) { return owner_of( u ) == who; } );
@@ -154,6 +159,17 @@ namespace
 	}
 
 	// Each order of the engine comes here first.
+	bool may_place( uint32_t squad )
+	{
+		uint8_t who = owner_of( squad );
+		if ( !on || !platoon_count || who == s.me || ( s.host && who == 255 ) )
+		{
+			return true;
+		}
+		who < session::most ? note( "%s commands this platoon", s.players[who].name ) : ( void )0;
+		return false;
+	}
+
 	void put_spot( writer& w, const placement::spot& p )
 	{
 		w.put( ( uint8_t )spot ).put( p.squad ).put( p.x ).put( p.z ).put( p.direction ).put( p.seated );
@@ -163,11 +179,6 @@ namespace
 	{
 		p.squad = r.get<uint32_t>(), p.x = r.number(), p.z = r.number(), p.direction = r.get<uint8_t>() & 7, p.seated = r.get<uint8_t>() & 1;
 		return r.done();
-	}
-
-	uint8_t owner_of( uint32_t code )
-	{
-		return owner_of( orders::unit{ 0, code } );
 	}
 
 	bool given( const orders::order& o, bool by_player )
@@ -486,15 +497,19 @@ namespace
 			{
 				return net_drop( link, e.peer );
 			}
-			bool his = deploys && budget[who] >= 1 && owner_of( p.squad ) == who, good = his && placement::put( p );
-			budget[who] = std::max( budget[who] - 1, 0.0f );
+			if ( !deploys || budget[who] < 1 )
+			{
+				return;
+			}
+			bool good = owner_of( p.squad ) == who && placement::put( p );
+			budget[who] -= 1;
 			writer w;
 			if ( good )
 			{
 				put_spot( w, p );
 				send( w, true, who );
 			}
-			else if ( his && placement::now( p.squad, p ) )
+			else if ( placement::now( p.squad, p ) )
 			{
 				put_spot( w, p );
 				net_send( link, e.peer, true, w.data(), w.size() );
@@ -701,7 +716,7 @@ namespace
 			joining = GetTickCount();
 			join( "Connecting to %s" );
 		}
-		placement::start( gt );
+		placement::start( gt, may_place );
 		set_up = true;
 	}
 
@@ -724,12 +739,9 @@ namespace
 		last_deploy = time;
 		for ( placement::spot p; placement::changed( p ); )
 		{
-			if ( s.host || owner_of( p.squad ) == s.me )
-			{
-				writer w;
-				put_spot( w, p );
-				send( w );
-			}
+			writer w; // the host sends back where a squad stands that a guest may not place
+			put_spot( w, p );
+			send( w );
 		}
 		auto mine = []( uint32_t code, float, float ) { return owner_of( code ) == s.me; };
 		for ( int i = 0; !s.host && i < 4 && send_places( mine ); ++i )

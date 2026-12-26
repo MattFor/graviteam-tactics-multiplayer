@@ -33,6 +33,14 @@ namespace
 
 	const gtm_api*     gt;
 	std::vector<squad> squads; // as they were at the last look
+	bool ( *may )( uint32_t );
+	bool from_net;
+	char ( *engine_put )( void*, uint32_t, float*, float* );
+
+	char on_put( void* placer, uint32_t code, float* place, float* direction )
+	{
+		return !from_net && placement::open() && !may( code ) ? ( char )0 : engine_put( placer, code, place, direction );
+	}
 
 	template <class T>
 	T& at( void* object, size_t offset )
@@ -83,9 +91,13 @@ namespace
 	}
 } // namespace
 
-void placement::start( const gtm_api* api )
+void placement::start( const gtm_api* api, bool ( *rule )( uint32_t ) )
 {
-	gt = api;
+	gt = api, may = rule;
+	if ( void* placer = gt->find( "i_aiplacer", "aiplacer" ) )
+	{
+		engine_put = ( decltype( engine_put ) )gt->hook_vtable( at<void*>( placer, 0 ), placer_vt_put, ( void* )on_put );
+	}
 	static void* list[4096];
 	squads.clear();
 	for ( const char* kind : { "i_techn", "i_human" } )
@@ -150,7 +162,7 @@ bool placement::put( const spot& s )
 	squad* old    = known( s.squad );
 	void*  placer = gt->find( "i_aiplacer", "aiplacer" );
 	spot   is;
-	if ( !old || !placer || !std::isfinite( s.x ) || !std::isfinite( s.z ) || !inside( s.squad, s.x, s.z ) || !now( s.squad, is ) )
+	if ( !old || !placer || !engine_put || !std::isfinite( s.x ) || !std::isfinite( s.z ) || !inside( s.squad, s.x, s.z ) || !now( s.squad, is ) )
 	{
 		return false;
 	}
@@ -166,7 +178,9 @@ bool placement::put( const spot& s )
 	}
 	at<uint32_t>( record, squad_direction ) = s.direction & 7;
 	alignas( 16 ) float place[4]            = { s.x, gt->ground_height( s.x, s.z ), s.z, 1 };
-	bool                good                = at<char ( * )( void*, uint32_t, float*, float* )>( at<void*>( placer, 0 ), placer_vt_put )( placer, s.squad, place, nullptr ) != 0;
+	from_net                                = true;
+	bool good                               = engine_put( placer, s.squad, place, nullptr ) != 0;
+	from_net                                = false;
 	look( s.squad, *old );
 	return good;
 }

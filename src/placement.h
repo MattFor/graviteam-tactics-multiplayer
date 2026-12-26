@@ -12,7 +12,8 @@ namespace placement
 		uint8_t  seated    = 0; // the men start in their vehicle
 	};
 
-	void start( const gtm_api* api );
+	// may: this PC may place the squad. Else a click on it does nothing.
+	void start( const gtm_api* api, bool ( *may )( uint32_t squad ) );
 	// The battle has this phase, and it is not over on this PC.
 	bool open();
 	// The next squad that stands otherwise than at the last call or put. False: no more.
