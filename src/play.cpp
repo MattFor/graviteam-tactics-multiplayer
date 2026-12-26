@@ -37,14 +37,15 @@ namespace
 	const gtm_api* gt;
 	session        s;
 	net*           link;
-	bool           on;       // the session lives: false after the host has gone
-	bool           set_up;   // the units are known
-	bool           running;  // the battle has begun
-	bool           deploys;  // the players place their squads
-	bool           ended;    // host: told the others. Guest: may end
-	bool           allowed;  // the engine may change the pause now
-	bool           waiting;  // guest: said that he is ready
-	uint32_t       sides[2]; // of the engine, in the order of player::side
+	bool           on;          // the session lives: false after the host has gone
+	bool           set_up;      // the units are known
+	bool           running;     // the battle has begun
+	bool           deploys;     // the players place their squads
+	bool           ended;       // host: told the others. Guest: may end
+	bool           allowed;     // the engine may change the pause now
+	bool           waiting;     // guest: said that he is ready
+	unsigned       waits_since; // host: since he is ready
+	uint32_t       sides[2];    // of the engine, in the order of player::side
 	unsigned       last_places, last_deploy, last_steer, last_damage, last_seen[session::most], joining /* since when the guest tries */, last_held;
 	int            rides;
 	uint32_t       steer_number, places_number, steer_seen[session::most], places_seen[session::most];
@@ -84,6 +85,12 @@ namespace
 		}
 		memcpy( note_text, text, sizeof text );
 		note_until = GetTickCount() + 6000;
+	}
+
+	// The host waited a minute: he may begin without the players who are not ready.
+	bool late()
+	{
+		return s.players[0].ready && GetTickCount() - waits_since > 60000;
 	}
 
 	void send( const writer& w, bool reliable = true, int except = 0 )
@@ -237,6 +244,32 @@ namespace
 		send( w );
 	}
 
+	void send_owners();
+
+	// Host: a side without people goes back to the computer, else the host takes the platoons.
+	void remove( int i )
+	{
+		bool more         = false;
+		s.players[i].used = 0, s.players[i].peer = -1;
+		for ( const player& p : s.players )
+		{
+			more |= p.used && p.side == s.players[i].side;
+		}
+		uint8_t heir = more ? 0 : 255;
+		for ( int k = 1; k < session::most; ++k )
+		{
+			heir = more && s.players[0].side != s.players[i].side && s.players[k].used && s.players[k].side == s.players[i].side ? ( uint8_t )k : heir;
+		}
+		for ( int k = 0; k < platoon_count; ++k )
+		{
+			platoons[k].owner = platoons[k].owner == i ? heir : platoons[k].owner;
+		}
+		more ? ( void )0 : units::commanded( sides[s.players[i].side], false );
+		gt->hand_set( i, nullptr );
+		note( "%s left", s.players[i].name );
+		send_owners();
+	}
+
 	void try_begin()
 	{
 		if ( running || !s.players[0].ready )
@@ -247,7 +280,7 @@ namespace
 		{
 			if ( p.used && !p.ready )
 			{
-				return note( "Waiting for %s", p.name );
+				return note( "Waiting for %s. After a minute, the start key begins without them", p.name );
 			}
 		}
 		running = true;
@@ -297,6 +330,16 @@ namespace
 		{
 			if ( !wanted && by_key )
 			{
+				for ( int i = 1; late() && i < session::most; ++i )
+				{
+					if ( s.players[i].used && !s.players[i].ready )
+					{
+						int peer = s.players[i].peer;
+						remove( i );
+						net_drop( link, peer );
+					}
+				}
+				waits_since        = s.players[0].ready ? waits_since : GetTickCount();
 				s.players[0].ready = 1;
 				try_begin();
 			}
@@ -671,26 +714,7 @@ namespace
 				{
 					if ( s.players[i].used && s.players[i].peer == e.peer )
 					{
-						// a side without people goes back to the computer, else the host takes the platoons
-						bool more         = false;
-						s.players[i].used = 0, s.players[i].peer = -1;
-						for ( const player& p : s.players )
-						{
-							more |= p.used && p.side == s.players[i].side;
-						}
-						uint8_t heir = more ? 0 : 255;
-						for ( int k = 1; k < session::most; ++k )
-						{
-							heir = more && s.players[0].side != s.players[i].side && s.players[k].used && s.players[k].side == s.players[i].side ? ( uint8_t )k : heir;
-						}
-						for ( int k = 0; k < platoon_count; ++k )
-						{
-							platoons[k].owner = platoons[k].owner == i ? heir : platoons[k].owner;
-						}
-						more ? ( void )0 : units::commanded( sides[s.players[i].side], false );
-						gt->hand_set( i, nullptr );
-						note( "%s left", s.players[i].name );
-						send_owners();
+						remove( i );
 						try_begin();
 					}
 				}

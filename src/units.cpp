@@ -210,6 +210,8 @@ static void take( reader& r, const units::filter* deployment )
 			by_number[orders::name_of( list[i] ).uid & 0xffff] = list[i];
 		}
 	}
+	float area[4] = { -1e5f, -1e5f, 1e5f, 1e5f };
+	gt->battle_area( area );
 	while ( r.good() && !r.done() )
 	{
 		uint16_t uid = r.get<uint16_t>(), code = r.get<uint16_t>();
@@ -219,7 +221,7 @@ static void take( reader& r, const units::filter* deployment )
 		uint16_t inside = r.get<uint16_t>();
 		uint8_t  seat   = r.get<uint8_t>();
 		void*    unit   = by_number[uid];
-		if ( !r.good() || !unit || ( uint16_t )orders::name_of( unit ).code != code )
+		if ( !r.good() || !unit || ( uint16_t )orders::name_of( unit ).code != code || x < area[0] - 5000 || x > area[2] + 5000 || z < area[1] - 5000 || z > area[3] + 5000 )
 		{
 			continue;
 		}

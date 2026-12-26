@@ -122,6 +122,25 @@ namespace
 		uint8_t  message[net_max_message];
 	};
 
+	int64_t clock_ms();
+
+	// A handshake costs up to 0.3 ms. A flood of them must not stop the game, and one player must not lock the others out.
+	struct limit
+	{
+		int64_t since;
+		int     count;
+
+		bool pass( int most )
+		{
+			int64_t now = clock_ms();
+			if ( now - since >= 1000 )
+			{
+				since = now, count = 0;
+			}
+			return count++ < most;
+		}
+	};
+
 	// A player that the hub named to the host.
 	struct guest
 	{
@@ -131,6 +150,7 @@ namespace
 		bool        came;  // he is connected: his place is taken
 		int         wrong; // passwords, and their tags: the same one again is only a repeat
 		uint8_t     tried[5][16];
+		limit       shakes;
 	};
 
 	struct shake_keys
@@ -173,8 +193,7 @@ struct net
 	int       event_count;
 	int64_t   polled;
 	int       budget; // packets that this frame can still read
-	int64_t   shakes_since;
-	int       shakes;
+	limit     shakes;
 	uint8_t   packet[packet_size + 1], plain[packet_size];
 
 	// host
@@ -615,18 +634,6 @@ namespace
 		crypto_wipe( both, sizeof both );
 	}
 
-	// A handshake costs up to 0.3 ms. A flood of them must not stop the game.
-	bool may_shake( net& n )
-	{
-		int64_t now = clock_ms();
-		if ( now - n.shakes_since >= 1000 )
-		{
-			n.shakes_since = now;
-			n.shakes       = 0;
-		}
-		return n.shakes++ < 50;
-	}
-
 	void renew( net& n )
 	{
 		random_bytes( n.seed, sizeof n.seed );
@@ -668,7 +675,8 @@ namespace
 
 	void on_hello( net& n, net_address from, int size )
 	{
-		if ( size != hello_size || n.packet[1] != net_protocol || !find_guest( n, from ) || !may_shake( n ) )
+		guest* g = size == hello_size && n.packet[1] == net_protocol ? find_guest( n, from ) : nullptr;
+		if ( !g || !g->shakes.pass( 20 ) || !n.shakes.pass( 200 ) )
 		{
 			return;
 		}
@@ -726,7 +734,7 @@ namespace
 				return;
 			}
 		}
-		if ( !may_shake( n ) )
+		if ( !g->shakes.pass( 20 ) || !n.shakes.pass( 200 ) )
 		{
 			return;
 		}
@@ -784,7 +792,8 @@ namespace
 
 	void on_offer( net& n, net_address from, int size )
 	{
-		if ( n.confirming || size != offer_size || !may_shake( n ) )
+		bool known = std::any_of( n.endpoints, n.endpoints + n.endpoint_count, [&]( const net_address& a ) { return a.ip == from.ip; } );
+		if ( n.confirming || size != offer_size || !known || !n.shakes.pass( 50 ) )
 		{
 			return;
 		}
@@ -1130,6 +1139,11 @@ void net_close( net* n )
 void net_key( const net* n, uint8_t key[32] )
 {
 	memcpy( key, n->key, 32 );
+}
+
+uint16_t net_port( const net* n )
+{
+	return own_address( n->socket ).port;
 }
 
 net_address net_local( const net* n )

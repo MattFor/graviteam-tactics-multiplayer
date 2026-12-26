@@ -402,6 +402,24 @@ namespace
 		stranger.join( quiet, at( quiet.n ), nullptr );
 		good = run( 11000, { &quiet, &stranger }, {}, [&] { return !stranger.failed.empty(); } );
 		check( "a player that the hub did not name gets no answer", good && stranger.failed[0].why == net_why::no_answer );
+
+		side        busy, friendly;
+		net_address loud = { loopback + 1, 4000 };
+		net_host( busy.n, id, nullptr, 7 );
+		expect( busy, loud );
+		expect( busy, at( friendly.n ) );
+		friendly.join( busy, at( busy.n ), nullptr );
+		good = run( 5000, { &busy, &friendly }, {}, [&] {
+			std::lock_guard hold( busy.n->lock );
+			for ( int i = 0; i < 50; ++i )
+			{
+				net_event e;
+				memset( busy.n->packet, 1, hello_size ); // hello, protocol 1
+				take_packet( *busy.n, loud, hello_size, e );
+			}
+			return !busy.connected.empty();
+		} );
+		check( "a player who floods the host with handshakes does not lock the others out", good );
 	}
 
 	void connect( side& host, side& player, relay& r )
@@ -758,7 +776,11 @@ namespace
 		ASAN_POISON_MEMORY_REGION( s.n->packet + size, sizeof s.n->packet - ( size_t )size );
 		take_packet( *s.n, from, size, e );
 		ASAN_UNPOISON_MEMORY_REGION( s.n->packet, sizeof s.n->packet );
-		s.n->shakes = 0;
+		s.n->shakes = {};
+		for ( guest& g : s.n->guests )
+		{
+			g.shakes = {};
+		}
 		hold.unlock();
 		s.step();
 	}

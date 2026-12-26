@@ -232,20 +232,26 @@ check("a slow head ends after 5 seconds", bare(b"GET / HTTP/1.1\r\n") == b"" and
 began = time.monotonic()
 slow = b"POST /v1/servers HTTP/1.1\r\nX-Forwarded-For: 6.0.0.2\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"
 check("a slow body also", bare(slow) == b"" and 4 < time.monotonic() - began < 7)
-many = [socket.create_connection(("127.0.0.1", hub.port), timeout=2) for _ in range(140)]
-time.sleep(0.3)
-closed = 0
-for link in many:
-	link.settimeout(0.01)
-	try:
-		closed += link.recv(1) == b""
-	except TimeoutError:
-		pass
-	except ConnectionResetError:
-		closed += 1
-check("at most 128 connections", closed == 12)
-for link in many:
-	link.close()
+
+
+def refused(count):
+	"""How many of so many open connections the hub closes at once."""
+	links = [socket.create_connection(("127.0.0.1", hub.port), timeout=2) for _ in range(count)]
+	time.sleep(0.3)
+	closed = 0
+	for link in links:
+		link.settimeout(0.01)
+		try:
+			closed += link.recv(1) == b""
+		except TimeoutError:
+			pass
+		except ConnectionResetError:
+			closed += 1
+		link.close()
+	return closed
+
+
+check("at most 128 connections", refused(140) == 12)
 time.sleep(0.2)
 check("the hub answers again", hub.ask("GET", "/health", address=None) == (200, "ok"))
 
@@ -296,6 +302,7 @@ check("the log has one line, without an address, a token or a name", log.count("
 
 hub = Hub()
 check("a stranger cannot name a client", hub.ask("POST", "/v1/servers", server())[0] == 400)
+check("at most 16 connections of one address", refused(20) == 4)
 hub.stop()
 
 hub = Hub(HUB_PROXY="127.0.0.0/8", HUB_LAN="192.168.7.0/24")

@@ -5,6 +5,8 @@
 The host's game decides about hits, damage and the end of the battle. The other games run the same battle and take the
 host's state several times in a second. If the host leaves, each player goes on alone against the computer.
 
+- The battle begins when all players have pressed the start key. After a minute, the host can press it again and begin
+  without the players who are missing.
 - An order takes the time to the host and back before the units obey.
 - A unit that another player commands does not take your orders, also in the same side.
 - A battle in this mod changes no campaign and no saved progress.

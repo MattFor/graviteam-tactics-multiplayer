@@ -291,7 +291,7 @@ namespace
 	void start_battle()
 	{
 		std::vector<uint8_t> mine = image;
-		s.port                    = net_local( link ).port;
+		s.port                    = net_port( link );
 		if ( s.players[s.me].side && !battle::other_side( mine ) )
 		{
 			return leave( "This battle has only one side" );

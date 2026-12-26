@@ -58,6 +58,7 @@ net* net_open( uint16_t port = 0, const uint8_t* secret = nullptr );
 void net_close( net* n ); // says goodbye to all peers
 
 void        net_key( const net* n, uint8_t key[32] ); // the public key for the list, new for each net_open
+uint16_t    net_port( const net* n );                 // on this PC
 net_address net_local( const net* n );                // the address in the home network, ip 0 if it has none
 void        net_stun( net* n, const char* server, uint16_t port );
 

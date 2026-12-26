@@ -29,6 +29,7 @@ MOST_SERVERS = 200
 MOST_JOINS = 16  # that wait for one host
 MOST_ADDRESSES = 10_000  # in the rate limits
 MOST_CONNECTIONS = 128
+MOST_FOR_ONE = 16  # connections of one address, but not of the proxy
 MOST_BODY = 4096
 MOST_LIST = 65_536
 REQUEST_SECONDS = 5
@@ -47,7 +48,7 @@ HOME = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "19
 
 servers = {}
 recent = OrderedDict()  # (what, address) to the times of its requests
-connections = set()
+connections = {}  # and the address of each
 
 
 class Refused(Exception):
@@ -268,14 +269,16 @@ def encode(value):
 
 
 async def serve(reader, writer):
-	connections.add(writer)
+	address = connections[writer] = writer.get_extra_info("peername")[0]
 	try:
 		if len(connections) > MOST_CONNECTIONS:
+			return
+		if not inside(ipaddress.ip_address(address), PROXY) and list(connections.values()).count(address) > MOST_FOR_ONE:
 			return
 		async with asyncio.timeout(REQUEST_SECONDS):
 			status = 200
 			try:
-				value = await answer(reader, writer.get_extra_info("peername")[0])
+				value = await answer(reader, address)
 			except Refused as refused:
 				status, value = refused.status, {"error": str(refused)}
 			except asyncio.LimitOverrunError:
@@ -296,7 +299,7 @@ async def serve(reader, writer):
 	except Exception as error:
 		print("error:", type(error).__name__, flush=True)  # the text of an error can hold a name or an address
 	finally:
-		connections.discard(writer)
+		connections.pop(writer, None)
 		writer.transport.abort()
 
 

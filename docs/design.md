@@ -40,7 +40,8 @@ alone would drift apart, and corrections alone would need far more data.
 - All traffic between players is encrypted and signed (below). A packet with a wrong tag is dropped without an answer.
 - Limits: 1200 bytes for a packet, 64 units in an order, and a budget of orders for each guest. A refused order costs the
   same. After 200 orders over the budget the guest is dropped.
-- A peer who does not say in 5 seconds which player he is loses his connection.
+- A peer who does not say in 5 seconds which player he is loses his connection. When a player is not ready a minute after
+  the host, the host can begin without that player.
 - Players see each other's IP address, because the connection is direct.
 
 ## Other mods
@@ -76,7 +77,7 @@ log or a disk.
 - `name`: 1 to 40 printable characters. `mission`: `[a-z0-9_]{1,32}`. `build`: `[A-Za-z0-9._-]{1,32}`.
   `game`: `tunisia` or `mius`. `mode`: `coop` or `versus`. `max`: 2 to 8. `players`: 1 to `max`.
 - A body has `Content-Type: application/json`, or a web page could open servers in the name of its visitors.
-- Limits for each address: 2 servers, 30 requests in 10 seconds, 10 joins in a minute. At most 200 servers, and 16 joins
+- Limits for each address: 16 open connections, 2 servers, 30 requests in 10 seconds, 10 joins in a minute. At most 200 servers, and 16 joins
   that wait for a host. The list ends before 64 KB.
 - An error is a status that is not 200 and `{error}`.
 - `GET /health` answers `ok`.
@@ -104,7 +105,7 @@ All numbers are little-endian.
      So packet 1 has padding to 200 bytes.
    - Without state, `eh` is H(seed, address and port of C | Ec). The host makes a new random seed after 60 seconds or 8
      connections, and accepts each Ec once. If not, a recorded packet 3 would start the same keys and counters again.
-   - The host takes 5 wrong passwords for each join and 50 handshake packets in a second.
+   - The host takes 5 wrong passwords and 20 handshake packets in a second for each join, and 200 packets for all.
    - The host's first data packet tells C that it is accepted. Without one, C sends packet 3 again every 200 ms, and
      starts again after 5. After 3 rounds the host has refused.
 4. Data: `4, u64 counter, ciphertext, tag` with XChaCha20-Poly1305. The counter is the nonce, and the first 9 bytes are
