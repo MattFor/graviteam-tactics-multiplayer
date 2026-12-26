@@ -65,7 +65,8 @@ SITE = {
 	for file in pathlib.Path(__file__).with_name("site").glob("*.*")
 	if file.suffix in KINDS
 }
-for path in [path for path in SITE if path.endswith(".html")]:  # /minimap.html is the page /minimap
+# /minimap.html is the page /minimap, but Google asks for its own file by the full name
+for path in [path for path in SITE if path.endswith(".html") and not path.startswith("/google")]:
 	SITE[path.removesuffix(".html").replace("/index", "/")] = SITE.pop(path)
 POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
 POLICY += "form-action 'none'; frame-ancestors 'none'"
