@@ -188,6 +188,10 @@ extern "C"
 		gtm_soldier_input walk;
 		int               throws; // soldier_throw was called this many times, last with this point
 		float             throw_at[3];
+		int               rides; // soldier_mount or soldier_dismount was called this many times by another mod than that of session,
+		void*             rider; // last for him
+		void*             ride;  // and this vehicle, NULL when he got out
+		int               ride_place;
 	} gtm_hand;
 
 	// Since version 4: what session returns.

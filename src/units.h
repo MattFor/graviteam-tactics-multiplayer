@@ -19,6 +19,8 @@ namespace units
 	int next_damage( orders::unit& u, uint8_t* out, int size );
 	// Guest: moves the units that are too far off, and lets die who is dead for the host.
 	void take_places( reader& r );
+	// Guest: he got in or out here, and the host does not know it yet.
+	void rode( void* man );
 
 	void put_hand( writer& w, const gtm_hand& h );
 	void get_hand( reader& r, gtm_hand& h );

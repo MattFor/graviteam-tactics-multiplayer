@@ -166,11 +166,17 @@ int units::next_damage( orders::unit& u, uint8_t* out, int size )
 	return 0;
 }
 
+static unsigned again[65536]; // when a man may be sent to his vehicle the next time
+
+void units::rode( void* man )
+{
+	again[( uint16_t )orders::name_of( man ).uid] = GetTickCount() + 3000;
+}
+
 void units::take_places( reader& r )
 {
-	static void*    list[4096];
-	static void*    by_number[65536];
-	static unsigned again[65536]; // when a man may be sent to his vehicle the next time
+	static void* list[4096];
+	static void* by_number[65536];
 	memset( by_number, 0, sizeof by_number );
 	unsigned time = GetTickCount();
 	for ( const char* kind : { "i_techn", "i_human" } )
@@ -247,6 +253,7 @@ void units::put_hand( writer& w, const gtm_hand& h )
 	w.put( d.throttle ).put( d.steer ).put( d.brake ).put( ( uint8_t )d.aim ).put( ( uint8_t )( ( d.fire ? 1 : 0 ) | ( d.fire_secondary ? 2 : 0 ) ) ).put( ( uint8_t )d.shell );
 	w.put( ( uint8_t )h.place ).put( ( uint8_t )h.weapon ).put( ( uint8_t )h.fires ).put( ( uint8_t )h.fire_place ).put( ( uint8_t )h.fire_weapon );
 	w.put( ( uint8_t )h.walk.run ).put( ( uint8_t )h.walk.prone ).put( ( uint8_t )h.walk.aim ).put( ( uint8_t )h.walk.fire ).put( ( uint8_t )h.throws );
+	w.put( ( uint8_t )h.rides ).put( ( uint8_t )h.ride_place );
 	for ( int i = 0; i < 3; ++i )
 	{
 		w.put( d.target[i] ).put( h.walk.move[i] ).put( h.walk.target[i] ).put( h.throw_at[i] );
@@ -263,6 +270,7 @@ void units::get_hand( reader& r, gtm_hand& h )
 	d.fire = fire & 1, d.fire_secondary = fire >> 1 & 1, d.shell = r.get<uint8_t>();
 	h.place = r.get<uint8_t>(), h.weapon = r.get<uint8_t>(), h.fires = r.get<uint8_t>(), h.fire_place = r.get<uint8_t>(), h.fire_weapon = r.get<uint8_t>();
 	h.walk.run = r.get<uint8_t>() & 1, h.walk.prone = r.get<uint8_t>() & 1, h.walk.aim = r.get<uint8_t>() & 1, h.walk.fire = r.get<uint8_t>() & 1, h.throws = r.get<uint8_t>();
+	h.rides = r.get<uint8_t>(), h.ride_place = r.get<uint8_t>();
 	for ( int i = 0; i < 3; ++i )
 	{
 		d.target[i] = r.number(), h.walk.move[i] = part(), h.walk.target[i] = r.number(), h.throw_at[i] = r.number();

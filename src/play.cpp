@@ -42,7 +42,8 @@ namespace
 	bool           allowed;  // the engine may change the pause now
 	bool           waiting;  // guest: said that he is ready
 	uint32_t       sides[2]; // of the engine, in the order of player::side
-	unsigned       last_places, last_steer, last_damage, last_seen[session::most];
+	unsigned       last_places, last_steer, last_damage, last_seen[session::most], joining /* since when the guest tries */, last_held;
+	int            rides;
 	uint32_t       steer_number, places_number, steer_seen[session::most];
 	float          budget[session::most]; // orders a guest may give now
 	char           note_text[120];
@@ -214,6 +215,12 @@ namespace
 		note( "All players are ready" );
 	}
 
+	void join( const char* text )
+	{
+		net_join( link, s.server, s.password, s.host_key, s.ends, std::min( s.end_count, net_max_endpoints ) );
+		note( text, s.players[0].name );
+	}
+
 	void say_ready()
 	{
 		uint8_t is_ready = ready;
@@ -346,9 +353,11 @@ namespace
 	{
 		gtm_hand     h      = {};
 		uint32_t     number = r.get<uint32_t>();
-		orders::unit car, man;
-		car.uid = r.get<uint32_t>(), car.code = r.get<uint32_t>();
-		man.uid = r.get<uint32_t>(), man.code = r.get<uint32_t>();
+		orders::unit car, man, rider, ride;
+		for ( orders::unit* u : { &car, &man, &rider, &ride } )
+		{
+			u->uid = r.get<uint32_t>(), u->code = r.get<uint32_t>();
+		}
 		units::get_hand( r, h );
 		if ( !r.done() || ( int32_t )( number - steer_seen[who] ) <= 0 )
 		{
@@ -357,6 +366,12 @@ namespace
 		steer_seen[who] = number, last_seen[who] = GetTickCount();
 		h.vehicle = car.uid && owner_of( car ) == who ? orders::find( car ) : nullptr;
 		h.soldier = man.uid && owner_of( man ) == who ? orders::find( man ) : nullptr;
+		h.rider   = rider.uid && owner_of( rider ) == who ? orders::find( rider ) : nullptr;
+		h.ride    = ride.uid ? orders::find( ride ) : nullptr;
+		if ( ride.uid && ( !h.ride || units::side( h.ride ) != sides[s.players[who].side] ) )
+		{
+			h.rider = nullptr;
+		}
 		gt->hand_set( who, &h );
 	}
 
@@ -511,9 +526,13 @@ namespace
 			{
 				s.host ? from_guest( e ) : from_host( e );
 			}
+			else if ( e.kind == net_kind::failed && !s.host && GetTickCount() - joining < 90000 )
+			{
+				join( e.why == net_why::refused ? "%s refuses: wrong password, or no free place" : "No answer from %s yet" ); // his PC may still load
+			}
 			else if ( ( e.kind == net_kind::lost || e.kind == net_kind::failed ) && !s.host )
 			{
-				alone( "The host is gone" );
+				alone( e.kind == net_kind::lost ? "The host is gone" : "The host does not answer" );
 			}
 			else if ( e.kind == net_kind::lost )
 			{
@@ -581,8 +600,8 @@ namespace
 		}
 		else
 		{
-			net_join( link, s.server, s.password, s.host_key, s.ends, std::min( s.end_count, net_max_endpoints ) );
-			note( "Connecting to %s", s.players[0].name );
+			joining = GetTickCount();
+			join( "Connecting to %s" );
 		}
 		set_up = true;
 	}
@@ -634,12 +653,22 @@ namespace
 	{
 		gtm_hand h;
 		gt->hand_get( &h );
-		if ( ( h.vehicle || h.soldier ) && time - last_steer >= 50 )
+		if ( h.rides != rides )
 		{
-			last_steer       = time;
-			orders::unit car = h.vehicle ? orders::name_of( h.vehicle ) : orders::unit{}, man = h.soldier ? orders::name_of( h.soldier ) : orders::unit{};
-			writer       w;
-			w.put( ( uint8_t )steer ).put( ++steer_number ).put( car.uid ).put( car.code ).put( man.uid ).put( man.code );
+			rides = h.rides;
+			units::rode( h.rider );
+		}
+		last_held = h.vehicle || h.soldier ? time : last_held;
+		if ( time - last_held < 1000 && time - last_steer >= 50 ) // the host also hears that he let go
+		{
+			last_steer = time;
+			writer w;
+			w.put( ( uint8_t )steer ).put( ++steer_number );
+			for ( void* u : { h.vehicle, h.soldier, h.rides ? h.rider : nullptr, h.rides ? h.ride : nullptr } )
+			{
+				orders::unit name = u ? orders::name_of( u ) : orders::unit{};
+				w.put( name.uid ).put( name.code );
+			}
 			units::put_hand( w, h );
 			send( w, false );
 		}
