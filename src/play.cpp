@@ -28,8 +28,8 @@ namespace
 	const size_t pause_key_code[] = { 0x43d70, 0x43fe0 }; // adv_interf: what the pause key does
 	const size_t gamespec_side    = 0x260;
 	const size_t gamespec_vt_pace = 0xa0;  // void( gamespec, int ): 0 is normal speed
-	const size_t gamespec_end_in  = 0x2a8; // float seconds, -1 without an end in sight
-	const size_t gamespec_over    = 0xf51; // u8
+	const size_t trigman_end_in   = 0x2a8; // float seconds, -1 without an end in sight
+	const size_t trigman_over     = 0xf51; // u8
 	const int    most_platoons    = 256;
 
 	const gtm_api* gt;
@@ -227,12 +227,19 @@ namespace
 		net_send( link, 0, true, &is_ready, 1 );
 	}
 
+	// The result is on the screen: from now on each player is alone.
+	bool finished()
+	{
+		void* trigman = gt->find( "i_trigman", "trigman" );
+		return trigman && at<uint8_t>( trigman, trigman_over );
+	}
+
 	void on_pause( void* timer, char wanted )
 	{
 		// the mission's script starts and stops the time too: only the key of a player says that he is ready
 		size_t from   = ( size_t )( ( char* )__builtin_return_address( 0 ) - ( char* )GetModuleHandleA( "adv_interf.codelib" ) );
 		bool   by_key = from >= pause_key_code[0] && from < pause_key_code[1];
-		if ( allowed || !on || !set_up )
+		if ( allowed || !on || !set_up || finished() )
 		{
 			return engine_pause( timer, wanted );
 		}
@@ -520,6 +527,7 @@ namespace
 			}
 			case over:
 				ended = true;
+				pause( false );
 				break;
 			default:
 				break;
@@ -712,18 +720,18 @@ namespace
 		unsigned time = GetTickCount();
 		s.host ? host_frame( time ) : ( void )0;
 		hands( time );
-		if ( void* gamespec = gt->find( "i_gamespec", "gamespec" ) )
+		if ( void* trigman = gt->find( "i_trigman", "trigman" ) )
 		{
-			if ( s.host && !ended && at<uint8_t>( gamespec, gamespec_over ) )
+			if ( s.host && !ended && finished() )
 			{
 				ended       = true;
 				uint8_t end = over;
 				writer  w;
 				send( w.put( end ) );
 			}
-			else if ( !s.host && !at<uint8_t>( gamespec, gamespec_over ) )
+			else if ( !s.host && !finished() )
 			{
-				float& end_in = at<float>( gamespec, gamespec_end_in );
+				float& end_in = at<float>( trigman, trigman_end_in );
 				end_in        = !ended ? -1 : end_in < 0 ? 0.1f
 				                                         : end_in;
 			}
