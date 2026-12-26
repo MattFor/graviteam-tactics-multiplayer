@@ -141,6 +141,10 @@ nav a {
 	padding: 0.4rem 0;
 }
 
+nav:first-child {
+	margin-bottom: 0.5rem;
+}
+
 a:hover {
 	color: var(--text);
 }
@@ -175,16 +179,16 @@ thead th {
 	font-size: 0.9375rem;
 }
 
-tbody tr:nth-child(odd) {
-	background: var(--row);
-}
-
 tbody th {
 	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
-td {
+tbody tr:nth-child(odd) {
+	background: var(--row);
+}
+
+#servers td {
 	white-space: nowrap;
 }
 
@@ -223,6 +227,71 @@ img {
 	display: block;
 	width: 100%;
 	height: auto;
+}
+
+.gallery {
+	position: relative;
+	min-width: 0;
+}
+
+.strip {
+	display: flex;
+	overflow-x: auto;
+	scroll-snap-type: x mandatory;
+	scrollbar-width: none;
+}
+
+.strip > * {
+	flex: 0 0 100%;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+}
+
+figure {
+	margin: 0;
+}
+
+figcaption {
+	padding: 0.7rem 10rem 0.4rem 0;
+	min-height: 2.75rem;
+	color: var(--quiet);
+}
+
+.turn {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.75rem;
+	margin-top: 0.4rem;
+	color: var(--quiet);
+}
+
+.pictures .turn {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+}
+
+.turn button {
+	width: 2.25rem;
+	height: 2.25rem;
+	padding: 0 0 0.2rem;
+	border: 0;
+	background: var(--row);
+	color: var(--text);
+	font: 1.5rem/1 sans-serif;
+	cursor: pointer;
+}
+
+.turn button:hover {
+	background: var(--button);
+	color: #fff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.strip {
+		scroll-behavior: smooth;
+	}
 }
 
 .links {
@@ -269,6 +338,11 @@ kbd {
 	overflow-wrap: anywhere;
 }
 
+table kbd {
+	background: var(--line);
+	font-weight: 400;
+}
+
 footer {
 	display: flex;
 	flex-wrap: wrap;
@@ -296,7 +370,7 @@ footer p {
 
 @media (max-width: 58rem) {
 	/* each server becomes a block with the names of its fields */
-	thead {
+	#servers thead {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -304,20 +378,20 @@ footer p {
 		clip-path: inset(50%);
 	}
 
-	tbody tr {
+	#servers tr {
 		display: block;
 		padding: 0.7rem 0.9rem;
 	}
 
-	tbody th,
-	tbody td {
+	#servers tbody th,
+	#servers td {
 		display: block;
 		padding: 0;
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
 
-	tbody td::before {
+	#servers td::before {
 		content: attr(data-name) ": ";
 		color: var(--quiet);
 	}

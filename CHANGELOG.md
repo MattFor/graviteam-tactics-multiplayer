@@ -4,7 +4,8 @@
 
 ### Added
 
-- A web page at <https://tactics.mattfor.com> with the open servers, the mods and their installation.
+- A web page at <https://tactics.mattfor.com> with the open servers and the installation, and a page with pictures for
+  each mod.
 
 ### Changed
 

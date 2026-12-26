@@ -65,6 +65,8 @@ SITE = {
 	for file in pathlib.Path(__file__).with_name("site").glob("*.*")
 	if file.suffix in KINDS
 }
+for path in [path for path in SITE if path.endswith(".html")]:  # /minimap.html is the page /minimap
+	SITE[path.removesuffix(".html").replace("/index", "/")] = SITE.pop(path)
 POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
 POLICY += "form-action 'none'; frame-ancestors 'none'"
 GAMES = {"tunisia": "Tunisia 1943", "mius": "Mius-Front"}
@@ -207,7 +209,7 @@ def page():
 		rows.append(f'<tr><th scope="row">{html.escape(fields["name"])}</th>{line}</tr>')
 	heads = "".join(f'<th scope="col">{name}</th>' for name in ("Server", "Game", "Battle", "Players fight", "Players", "Password"))
 	table = f"<table><thead><tr>{heads}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
-	kind, text = SITE["/index.html"]
+	kind, text = SITE["/"]
 	return kind, text.replace(b"<!-- servers -->", (table if rows else NOBODY).encode())
 
 
@@ -284,14 +286,14 @@ async def answer(reader, peer):
 	headers = http.client.parse_headers(io.BytesIO(rest))
 	address = client(peer, headers)
 	reads = method in ("GET", "HEAD")
-	if reads and path in SITE and path != "/index.html":
+	if reads and path in SITE and path != "/":
 		allow("file", address, 120, 10)
 		return *SITE[path], method
 	allow("request", address, 30, 10)
 
 	for name in [name for name, server in servers.items() if server["alive"] <= now() - SILENT_SECONDS]:
 		del servers[name]
-	if reads and path == "/" and "/index.html" in SITE:
+	if reads and path == "/" and path in SITE:
 		return *page(), method
 	match = re.fullmatch("/v1/servers(?:/([0-9a-f]{32})(/join)?)?", path)
 	if not match:

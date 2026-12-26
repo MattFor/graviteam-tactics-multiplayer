@@ -99,12 +99,27 @@ status, evil = hub.ask("POST", "/v1/servers", server("9.9.9.8", name="<img src=x
 page = hub.ask("GET", "/", address="6.6.6.6")[1]
 check("a name with HTML stays text", "&lt;img src=x onerror=&#x27;alert(1)&#x27;&gt;&amp;&quot;" in page and "<img src=x" not in page)
 hub.ask("DELETE", f"/v1/servers/{evil['id']}", address="9.9.9.8", token=evil["token"])
-asked = ("style.css", "list.js", "icon.svg", "robots.txt", "sitemap.xml", "index.html", "hub.py", "../hub.py", "%2e%2e/hub.py")
+asked = (
+	"style.css",
+	"list.js",
+	"icon.svg",
+	"robots.txt",
+	"sitemap.xml",
+	"gallery.js",
+	"minimap",
+	"index.html",
+	"minimap.html",
+	"hub.py",
+	"../hub.py",
+	"%2e%2e/hub.py",
+)
 files = [hub.ask("GET", f"/{name}", address="6.6.6.6")[0] for name in asked]
-check("the web page has its files and no others", files == [200] * 5 + [404] * 4)
+check("the web page has its files and no others", files == [200] * 7 + [404] * 5)
 heads = [hub.ask("HEAD", path, address="6.6.6.6") for path in ("/", "/style.css")]
 check("HEAD works for the web page", heads == [(200, ""), (200, "")])
-check("the web page never says you", not re.search(r"\b(you|your|yours|yourself)\b", page, re.IGNORECASE))
+check("the pages are what hub/build-site writes", subprocess.run([HUB / "build-site", "--check"], check=False).returncode == 0)
+page += "".join(hub.ask("GET", f"/{name}", address="6.6.6.6")[1] for name in ("modkit", "multiplayer", "direct-control", "minimap", "cheat-menu"))
+check("the web pages never say you", not re.search(r"\b(you|your|yours|yourself)\b", page, re.IGNORECASE))
 
 own, token = f"/v1/servers/{made['id']}", made["token"]
 status, first = hub.ask("POST", own + "/join", {"endpoints": ["8.8.8.8:5000", "10.0.0.7:5000"]}, address="8.8.8.8")
