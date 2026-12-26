@@ -3,6 +3,7 @@
 #include "gtmod.h"
 #include "orders.h"
 #include "wire.h"
+#include <functional>
 
 namespace units
 {
@@ -13,12 +14,15 @@ namespace units
 	// A person commands the squads of this side, or the computer does.
 	void commanded( uint32_t side, bool by_person );
 
-	// Host: writes where the next units are, at most size bytes. False: this was the last part of the round.
-	bool put_places( writer& w, int size );
+	using filter = std::function<bool( uint32_t code, float x, float z )>;
+	// Writes where the next units are, at most size bytes. False: this was the last part of the round.
+	bool put_places( writer& w, int size, const filter& which );
 	// Host: the next vehicle whose damage has changed. Returns the number of bytes, 0 for none.
 	int next_damage( orders::unit& u, uint8_t* out, int size );
-	// Guest: moves the units that are too far off, and lets die who is dead for the host.
+	// Moves the units that are too far off, and lets die who is dead for the host.
 	void take_places( reader& r );
+	// The same in the deployment, for the units that may stand there: each one exactly, and nothing else.
+	void take_deployment( reader& r, const filter& which );
 	// Guest: he got in or out here, and the host does not know it yet.
 	void rode( void* man );
 

@@ -108,7 +108,7 @@ bool orders::start( const gtm_api* api, given_fn fn )
 
 const char* orders::fault( const order& o, uint32_t side )
 {
-	if ( o.type > 37 || ( o.type > 22 && o.type < 26 ) )
+	if ( o.type > 37 || ( o.type > 22 && o.type < 31 ) ) // 26 to 30 belong to the deployment: placement.cpp
 	{
 		return "unknown order";
 	}

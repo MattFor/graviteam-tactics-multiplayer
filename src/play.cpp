@@ -1,5 +1,6 @@
 #include "play.h"
 #include "orders.h"
+#include "placement.h"
 #include "units.h"
 #include "wire.h"
 #include <algorithm>
@@ -18,9 +19,10 @@ namespace
 		run,       // host: the battle runs or waits
 		give,      // an order: from a guest a wish, from the host a fact
 		damage,    // host: the damage of one vehicle
-		places,    // host, unreliable: where units are
+		places,    // host, unreliable: where units are. Guest: the same for his own, in the deployment
 		steer,     // everybody, unreliable: what this player steers himself. The host sends it on
-		over       // host: the battle has ended
+		over,      // host: the battle has ended
+		spot       // everybody: where a squad stands in the deployment
 	};
 
 	const size_t timer_vt_pause   = 0x28; // void( ctrltimer, u8 )
@@ -38,14 +40,16 @@ namespace
 	bool           on;       // the session lives: false after the host has gone
 	bool           set_up;   // the units are known
 	bool           running;  // the battle has begun
+	bool           deploys;  // the players place their squads
 	bool           ended;    // host: told the others. Guest: may end
 	bool           allowed;  // the engine may change the pause now
 	bool           waiting;  // guest: said that he is ready
 	uint32_t       sides[2]; // of the engine, in the order of player::side
-	unsigned       last_places, last_steer, last_damage, last_seen[session::most], joining /* since when the guest tries */, last_held;
+	unsigned       last_places, last_deploy, last_steer, last_damage, last_seen[session::most], joining /* since when the guest tries */, last_held;
 	int            rides;
-	uint32_t       steer_number, places_number, steer_seen[session::most];
-	float          budget[session::most]; // orders a guest may give now
+	uint32_t       steer_number, places_number, steer_seen[session::most], places_seen[session::most];
+	int            packets[session::most]; // places from a guest since the last 100 ms
+	float          budget[session::most];  // orders a guest may give now
 	char           note_text[120];
 	unsigned       note_until;
 
@@ -150,9 +154,25 @@ namespace
 	}
 
 	// Each order of the engine comes here first.
+	void put_spot( writer& w, const placement::spot& p )
+	{
+		w.put( ( uint8_t )spot ).put( p.squad ).put( p.x ).put( p.z ).put( p.direction ).put( p.seated );
+	}
+
+	bool get_spot( reader& r, placement::spot& p )
+	{
+		p.squad = r.get<uint32_t>(), p.x = r.number(), p.z = r.number(), p.direction = r.get<uint8_t>() & 7, p.seated = r.get<uint8_t>() & 1;
+		return r.done();
+	}
+
+	uint8_t owner_of( uint32_t code )
+	{
+		return owner_of( orders::unit{ 0, code } );
+	}
+
 	bool given( const orders::order& o, bool by_player )
 	{
-		if ( !on || !set_up )
+		if ( !on || !set_up || ( o.type >= 26 && o.type <= 30 ) ) // the deployment has its own messages
 		{
 			return false;
 		}
@@ -417,6 +437,16 @@ namespace
 			s.players[seat].peer = e.peer;
 			note( "%s is here", s.players[seat].name );
 			send_owners();
+			placement::spot p;
+			for ( int i = 0; deploys && placement::nth( i, p ); ++i )
+			{
+				if ( owner_of( p.squad ) != seat )
+				{
+					writer w;
+					put_spot( w, p );
+					net_send( link, e.peer, true, w.data(), w.size() );
+				}
+			}
 			return;
 		}
 		if ( !who )
@@ -436,6 +466,38 @@ namespace
 				writer w;
 				w.put( kind ).put( ( uint8_t )who ).raw( e.data + 2, ( size_t )e.size - 2 );
 				send( w, false, who );
+			}
+			return;
+		}
+		if ( kind == places && !e.reliable )
+		{
+			uint32_t number = r.get<uint32_t>();
+			if ( deploys && ++packets[who] <= 8 && ( int32_t )( number - places_seen[who] ) > 0 )
+			{
+				places_seen[who] = number;
+				units::take_deployment( r, [&]( uint32_t code, float x, float z ) { return owner_of( code ) == who && placement::inside( code & ~31u, x, z ); } );
+			}
+			return;
+		}
+		if ( kind == spot )
+		{
+			placement::spot p;
+			if ( !get_spot( r, p ) )
+			{
+				return net_drop( link, e.peer );
+			}
+			bool his = deploys && budget[who] >= 1 && owner_of( p.squad ) == who, good = his && placement::put( p );
+			budget[who] = std::max( budget[who] - 1, 0.0f );
+			writer w;
+			if ( good )
+			{
+				put_spot( w, p );
+				send( w, true, who );
+			}
+			else if ( his && placement::now( p.squad, p ) )
+			{
+				put_spot( w, p );
+				net_send( link, e.peer, true, w.data(), w.size() );
 			}
 			return;
 		}
@@ -516,8 +578,15 @@ namespace
 				if ( ( int32_t )( number - places_number ) > 0 )
 				{
 					places_number = number;
-					units::take_places( r );
+					auto others   = []( uint32_t code, float, float ) { return owner_of( code ) != s.me; };
+					deploys ? units::take_deployment( r, others ) : units::take_places( r );
 				}
+				break;
+			}
+			case spot:
+			{
+				placement::spot p;
+				deploys&& get_spot( r, p ) ? ( void )placement::put( p ) : ( void )0;
 				break;
 			}
 			case steer:
@@ -632,7 +701,40 @@ namespace
 			joining = GetTickCount();
 			join( "Connecting to %s" );
 		}
+		placement::start( gt );
 		set_up = true;
+	}
+
+	bool send_places( const units::filter& which )
+	{
+		writer w;
+		w.put( ( uint8_t )places ).put( ++places_number );
+		bool more = units::put_places( w, net_max_datagram, which );
+		send( w, false );
+		return more;
+	}
+
+	void deploy( unsigned time )
+	{
+		deploys = !running && ( deploys || placement::open() );
+		if ( !deploys || time - last_deploy < 100 || ( !s.host && !platoon_count ) )
+		{
+			return;
+		}
+		last_deploy = time;
+		for ( placement::spot p; placement::changed( p ); )
+		{
+			if ( s.host || owner_of( p.squad ) == s.me )
+			{
+				writer w;
+				put_spot( w, p );
+				send( w );
+			}
+		}
+		auto mine = []( uint32_t code, float, float ) { return owner_of( code ) == s.me; };
+		for ( int i = 0; !s.host && i < 4 && send_places( mine ); ++i )
+		{
+		}
 	}
 
 	void host_frame( unsigned time )
@@ -644,16 +746,10 @@ namespace
 				b = std::min( b + ( float )( time - last_places ) * 0.004f, 40.0f );
 			}
 			last_places = time;
-			for ( int packets = 0; packets < 4; ++packets )
+			std::fill( std::begin( packets ), std::end( packets ), 0 );
+			auto all = []( uint32_t, float, float ) { return true; };
+			for ( int i = 0; i < 4 && send_places( all ); ++i )
 			{
-				writer w;
-				w.put( ( uint8_t )places ).put( ++places_number );
-				bool more = units::put_places( w, net_max_datagram );
-				send( w, false );
-				if ( !more )
-				{
-					break;
-				}
 			}
 		}
 		if ( time - last_damage >= 200 )
@@ -719,6 +815,7 @@ namespace
 			return;
 		}
 		unsigned time = GetTickCount();
+		deploy( time );
 		s.host ? host_frame( time ) : ( void )0;
 		hands( time );
 		if ( void* trigman = gt->find( "i_trigman", "trigman" ) )

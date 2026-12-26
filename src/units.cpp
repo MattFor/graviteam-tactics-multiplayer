@@ -96,7 +96,7 @@ void units::place( void* unit, const float position[3], float yaw )
 }
 
 // One unit takes 18 bytes: number, half of the code, what it is, x, z, yaw, health, the vehicle he sits in, his place.
-bool units::put_places( writer& w, int size )
+bool units::put_places( writer& w, int size, const filter& which )
 {
 	static void* list[4096];
 	static int   next;
@@ -127,6 +127,10 @@ bool units::put_places( writer& w, int size )
 			seat          = vehicle ? ( uint8_t )gt->vehicle_seat( unit ) : ( uint8_t )0;
 		}
 		else
+		{
+			continue;
+		}
+		if ( !which( me.code, x, z ) )
 		{
 			continue;
 		}
@@ -173,7 +177,19 @@ void units::rode( void* man )
 	again[( uint16_t )orders::name_of( man ).uid] = GetTickCount() + 3000;
 }
 
+static void take( reader& r, const units::filter* deployment );
+
 void units::take_places( reader& r )
+{
+	take( r, nullptr );
+}
+
+void units::take_deployment( reader& r, const filter& which )
+{
+	take( r, &which );
+}
+
+static void take( reader& r, const units::filter* deployment )
 {
 	static void* list[4096];
 	static void* by_number[65536];
@@ -208,19 +224,33 @@ void units::take_places( reader& r )
 			{
 				continue;
 			}
+			if ( deployment && !( *deployment )( orders::name_of( unit ).code, x, z ) )
+			{
+				continue;
+			}
 			float to[3]  = { x, car.position[1], z };
 			float off    = hypotf( x - car.position[0], z - car.position[2] );
 			float turned = fabsf( remainderf( yaw - atan2f( car.forward[0], car.forward[2] ), 6.2831853f ) );
 			float free   = 1.5f + fabsf( car.speed ) * 0.3f + ( gt->vehicle_taken() == unit ? 3.0f : 0.0f );
-			if ( off > free || turned > 0.35f )
+			if ( off > ( deployment ? 0.1f : free ) || turned > ( deployment ? 0.05f : 0.35f ) )
 			{
-				place( unit, to, yaw );
+				units::place( unit, to, yaw );
 				++corrected;
 			}
 			continue;
 		}
 		if ( gt->soldier_state( unit, &man ) || !man.alive )
 		{
+			continue;
+		}
+		if ( deployment )
+		{
+			float to[3] = { x, man.position[1], z };
+			if ( man.on_foot && what & 4 && ( *deployment )( orders::name_of( unit ).code, x, z ) && ( hypotf( x - man.position[0], z - man.position[2] ) > 0.1f || fabsf( remainderf( yaw - man.yaw, 6.2831853f ) ) > 0.05f ) )
+			{
+				units::place( unit, to, yaw );
+				++corrected;
+			}
 			continue;
 		}
 		health = what & 2 ? std::max( health, ( uint8_t )1 ) : ( uint8_t )0;
@@ -234,7 +264,7 @@ void units::take_places( reader& r )
 		if ( foot == ( man.on_foot != 0 ) && hypotf( x - man.position[0], z - man.position[2] ) > free )
 		{
 			float to[3] = { x, man.position[1], z };
-			place( unit, to, yaw );
+			units::place( unit, to, yaw );
 			++corrected;
 		}
 		else if ( foot != ( man.on_foot != 0 ) && ( int )( time - again[uid] ) > 0 )
