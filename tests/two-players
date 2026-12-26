@@ -75,7 +75,7 @@ def play(host, guest):
 	for game in both:
 		game.ctl("run", "--menu")
 	for game in both:
-		game.until("the page of the menu answers", ["lobby"], "Your name", 120)
+		game.until("the page of the menu answers", ["lobby"], "Player name", 120)
 	time.sleep(4)  # the menu reads its missions
 	log = (host.folder / "modkit/modkit.log").read_text(errors="replace")
 	check("the main menu has the line MULTIPLAYER", "the main menu is not the known one" not in log)

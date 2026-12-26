@@ -6,6 +6,10 @@
 
 - A web page at <https://tactics.mattfor.com> with the open servers, the mods and their installation.
 
+### Changed
+
+- The texts in the game are neutral: `Player name`, `Place the units, then start the battle`.
+
 ## [1.1.0] - 16:55 CET 26-12-2026
 
 ### Added

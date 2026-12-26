@@ -13,7 +13,7 @@ Mod for Graviteam Tactics: Tunisia 1943 and Mius-Front that lets 2 to 8 players 
 - Together against the computer, or one side against the other, in the missions that come with the game.
 - The list of servers and the lobby are in the main menu. [The same list on the web](https://tactics.mattfor.com).
 - All players place their squads at the same time. Each one commands his own platoons.
-- Direct Control works: the others see the vehicle or soldier that you steer.
+- Direct Control works: the others see the steered vehicle or soldier.
 - The connection goes from player to player and is encrypted. A server can have a password.
 
 ## Requirements
@@ -36,14 +36,14 @@ unzip graviteam-tactics-multiplayer.zip
 On Windows, extract both zips into the game folder and start the game as usual.
 
 On Linux, set the Steam launch options to `WINEDLLOVERRIDES="dinput8,dbghelp=n,b" %command%` for the first start.
-The modkit then saves this setting, and you can clear the launch options.
+The modkit then saves this setting. After that, the launch options can be empty again.
 
 ## Usage
 
 1. In the main menu, click `MULTIPLAYER`.
 2. Choose a server, or set a battle and press `Open the server`. The others then see it in their list.
 3. In the lobby, choose a side and press `Ready`. The host starts the battle.
-4. Place your squads, then start the battle with the pause key. It begins when all players have done this.
+4. Place the squads, then start the battle with the pause key. It begins when all players have done this.
 
 Only the host can stop the time. If a player leaves, the host or the computer gets his platoons.
 

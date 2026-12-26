@@ -50,7 +50,16 @@ PROXY = networks("HUB_PROXY")
 LAN = networks("HUB_LAN")
 HOME = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
-KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".webp": "image/webp"}
+KINDS = {
+	".html": "text/html",
+	".css": "text/css",
+	".js": "text/javascript",
+	".svg": "image/svg+xml",
+	".webp": "image/webp",
+	".jpg": "image/jpeg",
+	".txt": "text/plain",
+	".xml": "application/xml",
+}
 SITE = {
 	"/" + file.name: (f"{KINDS[file.suffix]}; charset=utf-8", file.read_bytes())
 	for file in pathlib.Path(__file__).with_name("site").glob("*.*")
@@ -59,7 +68,7 @@ SITE = {
 POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
 POLICY += "form-action 'none'; frame-ancestors 'none'"
 GAMES = {"tunisia": "Tunisia 1943", "mius": "Mius-Front"}
-NOBODY = '<p class="none">No server is open now. When a player opens one in the game, it appears here.</p>'
+NOBODY = '<p class="none">No server is open now.</p>'
 MODES = {"coop": "together", "versus": "against each other"}
 
 servers = {}
@@ -274,15 +283,16 @@ async def answer(reader, peer):
 		return "ok"
 	headers = http.client.parse_headers(io.BytesIO(rest))
 	address = client(peer, headers)
-	if method == "GET" and path in SITE and path != "/index.html":
+	reads = method in ("GET", "HEAD")
+	if reads and path in SITE and path != "/index.html":
 		allow("file", address, 120, 10)
-		return SITE[path]
+		return *SITE[path], method
 	allow("request", address, 30, 10)
 
 	for name in [name for name, server in servers.items() if server["alive"] <= now() - SILENT_SECONDS]:
 		del servers[name]
-	if (method, path) == ("GET", "/") and "/index.html" in SITE:
-		return page()
+	if reads and path == "/" and "/index.html" in SITE:
+		return *page(), method
 	match = re.fullmatch("/v1/servers(?:/([0-9a-f]{32})(/join)?)?", path)
 	if not match:
 		raise Refused(404, "no such page")
@@ -327,9 +337,10 @@ async def serve(reader, writer):
 			except (ValueError, RecursionError, http.client.HTTPException):
 				status, value = 400, {"error": "wrong request"}
 			cache = "no-store"
+			method = None
 			if type(value) is tuple:
-				kind, body = value
-				cache = cache if kind.startswith("text/html") else "max-age=600"
+				kind, body, method = value
+				cache = "no-cache" if kind.startswith("text/html") else "max-age=600"
 			elif type(value) is str:
 				kind, body = "text/plain", value.encode()
 			else:
@@ -338,7 +349,7 @@ async def serve(reader, writer):
 				f"HTTP/1.1 {status} {http.client.responses[status]}\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\n"
 				f"Cache-Control: {cache}\r\nContent-Security-Policy: {POLICY}\r\nX-Content-Type-Options: nosniff\r\n"
 				"Connection: close\r\n\r\n".encode()
-				+ body
+				+ (b"" if method == "HEAD" else body)
 			)
 			writer.close()
 			await writer.wait_closed()

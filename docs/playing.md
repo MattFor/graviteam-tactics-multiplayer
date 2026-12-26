@@ -8,7 +8,7 @@ host's state several times in a second. If the host leaves, each player goes on 
 - The battle begins when all players have pressed the start key. After a minute, the host can press it again and begin
   without the players who are missing.
 - An order takes the time to the host and back before the units obey.
-- A unit that another player commands does not take your orders, also in the same side.
+- A unit takes orders only from the player who commands it, also in the same side.
 - A battle in this mod changes no campaign and no saved progress.
 
 ## No connection
@@ -26,8 +26,8 @@ so it fails when both routers give each connection another port. This is common 
 - The players send orders and numbers only. No file goes from one PC to another.
 - A PC takes no order from a guest for units that are not his.
 - Cheats of other mods are off unless the host allows them.
-- The password protects against strangers. A false server with a copied name gets a proof of the password that you type
-  for it, and can try passwords against it. Use one that you use nowhere else.
+- The password protects against strangers. A false server with a copied name gets a proof of the typed password,
+  and can try passwords against it. Use a password that has no other use.
 
 ## Settings
 

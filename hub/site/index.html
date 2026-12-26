@@ -3,36 +3,231 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>Graviteam Tactics mods: servers and downloads</title>
-		<meta name="description" content="Open multiplayer servers and free mods for Graviteam Tactics: Tunisia 1943 and Mius-Front." />
-		<meta property="og:title" content="Graviteam Tactics mods" />
-		<meta property="og:description" content="Open multiplayer servers and free mods for Tunisia 1943 and Mius-Front." />
-		<meta property="og:image" content="https://tactics.mattfor.com/direct-control.webp" />
+		<title>Graviteam Tactics mods: multiplayer, direct control, minimap</title>
+		<meta name="description" content="Free mods for Graviteam Tactics: Mius-Front and Tunisia 1943. Multiplayer with a live server list, direct control of tanks and soldiers, minimap, cheats." />
+		<meta name="robots" content="max-image-preview:large" />
+		<link rel="canonical" href="https://tactics.mattfor.com/" />
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Graviteam Tactics mods" />
+		<meta property="og:url" content="https://tactics.mattfor.com/" />
+		<meta property="og:title" content="Graviteam Tactics mods: multiplayer, direct control, minimap" />
+		<meta property="og:description" content="Free mods for Graviteam Tactics: Mius-Front and Tunisia 1943. Multiplayer with a live server list, direct control of tanks and soldiers, minimap, cheats." />
+		<meta property="og:image" content="https://tactics.mattfor.com/og.jpg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="A KV-1 tank under direct control fires in Graviteam Tactics: Mius-Front" />
+		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="color-scheme" content="dark" />
+		<meta name="theme-color" content="#1b1c18" />
 		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
 		<link rel="stylesheet" href="/style.css" />
 		<script src="/list.js" defer></script>
+		<script type="application/ld+json">
+{
+	"@context": "https://schema.org",
+	"@graph": [
+		{
+			"@type": "WebSite",
+			"@id": "https://tactics.mattfor.com/#site",
+			"url": "https://tactics.mattfor.com/",
+			"name": "Graviteam Tactics mods",
+			"inLanguage": "en",
+			"publisher": {
+				"@id": "https://mattfor.com/#person"
+			}
+		},
+		{
+			"@type": "CollectionPage",
+			"@id": "https://tactics.mattfor.com/#page",
+			"url": "https://tactics.mattfor.com/",
+			"name": "Graviteam Tactics mods",
+			"description": "Free mods for Graviteam Tactics: Mius-Front and Tunisia 1943. Multiplayer with a live server list, direct control of tanks and soldiers, minimap, cheats.",
+			"isPartOf": {
+				"@id": "https://tactics.mattfor.com/#site"
+			},
+			"about": [
+				{
+					"@type": "VideoGame",
+					"name": "Graviteam Tactics: Mius-Front",
+					"sameAs": "https://store.steampowered.com/app/312980/"
+				},
+				{
+					"@type": "VideoGame",
+					"name": "Graviteam Tactics: Tunisia 1943",
+					"sameAs": "https://store.steampowered.com/app/549080/"
+				}
+			],
+			"primaryImageOfPage": "https://tactics.mattfor.com/og.jpg",
+			"mainEntity": {
+				"@type": "ItemList",
+				"itemListElement": [
+					{
+						"@type": "ListItem",
+						"position": 1,
+						"item": {
+							"@type": "SoftwareApplication",
+							"name": "Graviteam Tactics Modkit",
+							"description": "The mod loader. It comes first, because it loads the other mods. It changes no file of the game, and one menu has the options and keys of all mods. Programmers can write new mods with it.",
+							"url": "https://github.com/MattFor/graviteam-tactics-modkit",
+							"image": "https://tactics.mattfor.com/modkit.webp",
+							"downloadUrl": "https://github.com/MattFor/graviteam-tactics-modkit/releases/latest/download/graviteam-tactics-modkit.zip",
+							"applicationCategory": "GameApplication",
+							"operatingSystem": "Windows, Linux (Proton)",
+							"isAccessibleForFree": true,
+							"offers": {
+								"@type": "Offer",
+								"price": "0",
+								"priceCurrency": "USD"
+							},
+							"license": "https://github.com/MattFor/graviteam-tactics-modkit/blob/master/LICENSE",
+							"author": {
+								"@id": "https://mattfor.com/#person"
+							}
+						}
+					},
+					{
+						"@type": "ListItem",
+						"position": 2,
+						"item": {
+							"@type": "SoftwareApplication",
+							"name": "Graviteam Tactics Multiplayer",
+							"description": "Battles over the internet for 2 to 8 players, together against the computer or against each other. All players place their squads at the same time, and each player commands separate platoons.",
+							"url": "https://github.com/MattFor/graviteam-tactics-multiplayer",
+							"image": "https://tactics.mattfor.com/multiplayer.webp",
+							"downloadUrl": "https://github.com/MattFor/graviteam-tactics-multiplayer/releases/latest/download/graviteam-tactics-multiplayer.zip",
+							"applicationCategory": "GameApplication",
+							"operatingSystem": "Windows, Linux (Proton)",
+							"isAccessibleForFree": true,
+							"offers": {
+								"@type": "Offer",
+								"price": "0",
+								"priceCurrency": "USD"
+							},
+							"license": "https://github.com/MattFor/graviteam-tactics-multiplayer/blob/master/LICENSE",
+							"author": {
+								"@id": "https://mattfor.com/#person"
+							}
+						}
+					},
+					{
+						"@type": "ListItem",
+						"position": 3,
+						"item": {
+							"@type": "SoftwareApplication",
+							"name": "Graviteam Tactics Direct Control",
+							"description": "One key takes over any friendly tank, car, gun, aircraft or soldier: driving, aiming through the real sight, choice of shells, and soldiers in first person.",
+							"url": "https://github.com/MattFor/graviteam-tactics-direct-control",
+							"image": "https://tactics.mattfor.com/direct-control.webp",
+							"downloadUrl": "https://github.com/MattFor/graviteam-tactics-direct-control/releases/latest/download/graviteam-tactics-direct-control.zip",
+							"applicationCategory": "GameApplication",
+							"operatingSystem": "Windows, Linux (Proton)",
+							"isAccessibleForFree": true,
+							"offers": {
+								"@type": "Offer",
+								"price": "0",
+								"priceCurrency": "USD"
+							},
+							"license": "https://github.com/MattFor/graviteam-tactics-direct-control/blob/master/LICENSE",
+							"author": {
+								"@id": "https://mattfor.com/#person"
+							}
+						}
+					},
+					{
+						"@type": "ListItem",
+						"position": 4,
+						"item": {
+							"@type": "SoftwareApplication",
+							"name": "Graviteam Tactics Minimap",
+							"description": "A small map in a corner of the screen: the ground, the friendly units, and the enemy units in sight. It shows the whole battle or the ground around one unit.",
+							"url": "https://github.com/MattFor/graviteam-tactics-minimap",
+							"image": "https://tactics.mattfor.com/minimap.webp",
+							"downloadUrl": "https://github.com/MattFor/graviteam-tactics-minimap/releases/latest/download/graviteam-tactics-minimap.zip",
+							"applicationCategory": "GameApplication",
+							"operatingSystem": "Windows, Linux (Proton)",
+							"isAccessibleForFree": true,
+							"offers": {
+								"@type": "Offer",
+								"price": "0",
+								"priceCurrency": "USD"
+							},
+							"license": "https://github.com/MattFor/graviteam-tactics-minimap/blob/master/LICENSE",
+							"author": {
+								"@id": "https://mattfor.com/#person"
+							}
+						}
+					},
+					{
+						"@type": "ListItem",
+						"position": 5,
+						"item": {
+							"@type": "SoftwareApplication",
+							"name": "Graviteam Tactics Cheat Menu",
+							"description": "Endless ammunition and fuel, no damage, instant loading and repairs, for one unit or a whole side. In multiplayer it is off unless the host allows it.",
+							"url": "https://github.com/MattFor/graviteam-tactics-cheat-menu",
+							"image": "https://tactics.mattfor.com/cheat-menu.webp",
+							"downloadUrl": "https://github.com/MattFor/graviteam-tactics-cheat-menu/releases/latest/download/graviteam-tactics-cheat-menu.zip",
+							"applicationCategory": "GameApplication",
+							"operatingSystem": "Windows, Linux (Proton)",
+							"isAccessibleForFree": true,
+							"offers": {
+								"@type": "Offer",
+								"price": "0",
+								"priceCurrency": "USD"
+							},
+							"license": "https://github.com/MattFor/graviteam-tactics-cheat-menu/blob/master/LICENSE",
+							"author": {
+								"@id": "https://mattfor.com/#person"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"@type": "Person",
+			"@id": "https://mattfor.com/#person",
+			"name": "MattFor",
+			"url": "https://mattfor.com/",
+			"image": "https://tactics.mattfor.com/avatar.webp",
+			"sameAs": [
+				"https://github.com/MattFor",
+				"https://ko-fi.com/mattfor"
+			]
+		}
+	]
+}
+		</script>
 	</head>
 	<body>
 		<header>
-			<h1>Graviteam Tactics mods</h1>
-			<p>
-				Free mods for Tunisia 1943 and Mius-Front: battles with other players, tanks and soldiers under your own hands, a
-				minimap and cheats.
-			</p>
-			<nav aria-label="On this page">
-				<a href="#open">Servers</a>
-				<a href="#mods">Mods</a>
-				<a href="#install">Installation</a>
-			</nav>
+			<div>
+				<h1>Graviteam Tactics mods</h1>
+				<p>
+					Free mods for Graviteam Tactics: Mius-Front and Graviteam Tactics: Tunisia&nbsp;1943. Battles with other players,
+					direct control of tanks and soldiers, a minimap and cheats.
+				</p>
+				<nav aria-label="On this page">
+					<a href="#open">Servers</a>
+					<a href="#mods">Mods</a>
+					<a href="#install">Installation</a>
+				</nav>
+			</div>
+			<address>
+				<img src="/avatar.webp" width="80" height="80" alt="Avatar of MattFor" />
+				<div>
+					<p>Made by <a href="https://mattfor.com/" rel="author">MattFor</a></p>
+					<p><a href="https://github.com/MattFor" rel="me">GitHub</a> <a href="https://ko-fi.com/mattfor" rel="me">Ko-fi</a></p>
+				</div>
+			</address>
 		</header>
 		<main>
 			<section id="open">
-				<h2>Open servers</h2>
+				<h2>Open multiplayer servers</h2>
 				<div id="servers"><!-- servers --></div>
 				<p id="stale" role="status"></p>
 				<p>
-					You join in the game: click <strong>MULTIPLAYER</strong> in its main menu. All players need the same game, and they
+					To join a server, click <strong>MULTIPLAYER</strong> in the main menu of the game. All players need the same game and
 					see each other's IP address.
 				</p>
 			</section>
@@ -40,12 +235,11 @@
 			<section id="mods">
 				<h2>Mods</h2>
 				<article>
-					<img src="/modkit.webp" width="640" height="360" alt="A Sherman fires its gun" />
+					<img src="/modkit.webp" width="640" height="360" alt="A Sherman tank fires its gun in Graviteam Tactics: Tunisia 1943" />
 					<div>
 						<h3>Modkit</h3>
 						<p>
-							Loads the other mods, so it comes first. It changes no file of the game, and it puts the options and keys of all
-							mods in one menu. Programmers can write their own mods with it.
+							The mod loader. It comes first, because it loads the other mods. It changes no file of the game, and one menu has the options and keys of all mods. Programmers can write new mods with it.
 						</p>
 						<p class="links">
 							<a class="get" href="https://github.com/MattFor/graviteam-tactics-modkit/releases/latest/download/graviteam-tactics-modkit.zip">Download <span>Modkit</span></a>
@@ -54,12 +248,11 @@
 					</div>
 				</article>
 				<article>
-					<img src="/multiplayer.webp" width="640" height="360" alt="The main menu of Tunisia 1943 with the line MULTIPLAYER" />
+					<img src="/multiplayer.webp" width="640" height="360" alt="Main menu of Graviteam Tactics: Tunisia 1943 with the line MULTIPLAYER" />
 					<div>
 						<h3>Multiplayer</h3>
 						<p>
-							Battles for 2 to 8 players, together against the computer or against each other. All players place their squads at
-							the same time, and each one commands their own platoons.
+							Battles over the internet for 2 to 8 players, together against the computer or against each other. All players place their squads at the same time, and each player commands separate platoons.
 						</p>
 						<p class="links">
 							<a class="get" href="https://github.com/MattFor/graviteam-tactics-multiplayer/releases/latest/download/graviteam-tactics-multiplayer.zip">Download <span>Multiplayer</span></a>
@@ -68,12 +261,11 @@
 					</div>
 				</article>
 				<article>
-					<img src="/direct-control.webp" width="640" height="360" loading="lazy" alt="A tank under the player's control fires at a target" />
+					<img src="/direct-control.webp" width="640" height="360" loading="lazy" alt="A KV-1 tank under direct control fires in Graviteam Tactics: Mius-Front" />
 					<div>
 						<h3>Direct Control</h3>
 						<p>
-							Take over any tank, car, gun, aircraft or soldier with one key. Drive it, aim through its real sight, choose the
-							shells, or walk through the battle in first person.
+							One key takes over any friendly tank, car, gun, aircraft or soldier: driving, aiming through the real sight, choice of shells, and soldiers in first person.
 						</p>
 						<p class="links">
 							<a class="get" href="https://github.com/MattFor/graviteam-tactics-direct-control/releases/latest/download/graviteam-tactics-direct-control.zip">Download <span>Direct Control</span></a>
@@ -82,12 +274,11 @@
 					</div>
 				</article>
 				<article>
-					<img src="/minimap.webp" width="640" height="360" loading="lazy" alt="The minimap with a tank and the view of the camera" />
+					<img src="/minimap.webp" width="640" height="360" loading="lazy" alt="Minimap with a tank and the view of the camera" />
 					<div>
 						<h3>Minimap</h3>
 						<p>
-							A small map in a corner of the screen: the ground, your units, and those of the enemy that your side can see. It
-							shows the whole battle or the ground around your unit.
+							A small map in a corner of the screen: the ground, the friendly units, and the enemy units in sight. It shows the whole battle or the ground around one unit.
 						</p>
 						<p class="links">
 							<a class="get" href="https://github.com/MattFor/graviteam-tactics-minimap/releases/latest/download/graviteam-tactics-minimap.zip">Download <span>Minimap</span></a>
@@ -96,12 +287,11 @@
 					</div>
 				</article>
 				<article>
-					<img src="/cheat-menu.webp" width="640" height="360" loading="lazy" alt="The page of the cheats over a Sherman" />
+					<img src="/cheat-menu.webp" width="640" height="360" loading="lazy" alt="Cheat menu with endless ammunition, no damage and repairs over a Sherman tank" />
 					<div>
 						<h3>Cheat Menu</h3>
 						<p>
-							Endless ammunition and fuel, no damage, instant loading and repairs, for one unit or your whole side. In
-							multiplayer it is off unless the host allows it.
+							Endless ammunition and fuel, no damage, instant loading and repairs, for one unit or a whole side. In multiplayer it is off unless the host allows it.
 						</p>
 						<p class="links">
 							<a class="get" href="https://github.com/MattFor/graviteam-tactics-cheat-menu/releases/latest/download/graviteam-tactics-cheat-menu.zip">Download <span>Cheat Menu</span></a>
@@ -114,7 +304,7 @@
 			<section id="install">
 				<h2>Installation</h2>
 				<ol>
-					<li>Download the modkit and the mods that you want.</li>
+					<li>Download the modkit and any of the other mods.</li>
 					<li>In Steam, right-click the game and choose Manage, then Browse local files.</li>
 					<li>Extract all the zip files into this folder.</li>
 					<li>
@@ -126,14 +316,12 @@
 				<p>
 					To remove everything, delete <code>dinput8.dll</code>, <code>dbghelp.dll</code> and the folder <code>modkit</code>.
 				</p>
-				<p>The mods are tested on Linux with Proton. Nobody has tested them on Windows yet.</p>
+				<p>The mods are tested on Linux with Proton, and not on Windows yet.</p>
 			</section>
 		</main>
 		<footer>
-			<p>
-				Made by <a href="https://mattfor.com">MattFor</a>. The mods are open source under the MIT licence. This project is
-				not affiliated with Graviteam.
-			</p>
+			<p>The mods are open source under the MIT licence.</p>
+			<p>This project is not affiliated with Graviteam.</p>
 		</footer>
 	</body>
 </html>

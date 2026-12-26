@@ -747,7 +747,7 @@ namespace
 		{
 			share_out();
 			net_host( link, s.server, s.password, session::most - 1 );
-			note( "Place your units, then start the battle" );
+			note( "Place the units, then start the battle" );
 		}
 		else
 		{

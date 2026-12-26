@@ -30,7 +30,35 @@ body {
 }
 
 header {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 1.5rem 2rem;
 	padding: 2.5rem 0 1.5rem;
+}
+
+header > div {
+	flex: 1 1 22rem;
+}
+
+address {
+	display: flex;
+	gap: 1rem;
+	font-style: normal;
+}
+
+address img {
+	width: 5rem;
+	height: 5rem;
+}
+
+address p {
+	margin: 0;
+}
+
+address p + p a {
+	display: inline-block;
+	padding: 0.4rem 0.75rem 0.4rem 0;
 }
 
 h1,
@@ -61,7 +89,7 @@ ol {
 	text-wrap: pretty;
 }
 
-header p {
+h1 + p {
 	color: var(--quiet);
 	font-size: 1.1875rem;
 	margin: 0.75rem 0 1.25rem;
@@ -211,8 +239,17 @@ kbd {
 }
 
 footer {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 2rem;
+	padding-top: 1rem;
 	border-top: 1px solid var(--line);
 	color: var(--quiet);
+}
+
+footer p {
+	margin: 0.25rem 0;
 }
 
 @media (max-width: 44rem) {

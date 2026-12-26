@@ -203,7 +203,7 @@ void page::start( const gtm_api* api, const actions& what )
 		mission_names[i] = missions[i].name;
 	}
 	set( about, GTM_HEADING, message );
-	text( player, "Your name", "name", my_name, sizeof my_name );
+	text( player, "Player name", "name", my_name, sizeof my_name );
 	set( list_title, GTM_HEADING, "Servers" );
 	for ( int i = 0; i < most_servers; ++i )
 	{
