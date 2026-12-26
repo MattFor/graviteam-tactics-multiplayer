@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The battle goes on while a player has another window in front of the game. Before, all players had to wait for the
+  host.
+
+### Fixed
+
+- The crew of a gun stands at the same place for all players, also when some men wait behind the gun or fetch shells.
+
 ## [1.2.0] - 20:21 CET 26-12-2026
 
 ### Added

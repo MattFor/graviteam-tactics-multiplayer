@@ -138,11 +138,41 @@ def play(host, guest):
 	worst, usual, other = compare(host.units(), guest.units())
 	check("after 20 seconds the units are still together", usual < 4 and other < 3, f"95 % {usual} m, worst {worst} m, {other} differ")
 
+	crew = [n for n, w in host.units().items() if w[2] == "man" and w[6] == "1" and w[-1] == "0"]
+	check("a gun has a crew", crew)
+	if crew:
+		man = crew[0]
+		seat = int(host.cmd("read", "u32", f"@i_human:{man}+2678", "1").split()[-1])
+		place = f"[[@i_human:{man}+3588]+2050]+{seat * 0x190:x}"
+		x, y, z = map(float, host.cmd("read", "f32", f"@i_human:{man}+1c0", "3").split()[-3:])
+		host.cmd("write", "f32", f"{place}+90", str(x + 9), str(y), str(z), "1")
+		host.cmd("write", "u8", f"{place}+a0", "1")
+		time.sleep(12)
+		a, b = host.units()[man], guest.units()[man]
+		off = [math.hypot(float(w[3]) - x, float(w[4]) - z) for w in (a, b)]
+		check("a man who fetches shells leaves his gun on both PCs", min(off) > 6 and abs(off[0] - off[1]) < 2, str(off))
+		host.cmd("write", "u8", f"{place}+a0", "0")
+		time.sleep(12)
+		off = [math.hypot(float(w[3]) - x, float(w[4]) - z) for w in (host.units()[man], guest.units()[man])]
+		check("and comes back to it", max(off) < 3, str(off))
+
+	for game in both:
+		game.cmd("write", "u8", "@i_window:window+2a2", "0")  # what the engine notes when another window comes to the front
+	begin = [clock(game) for game in both]
+	time.sleep(2)
+	went = [(clock(game) - start) % 5 for game, start in zip(both, begin, strict=True)]
+	check("the battle goes on behind another window", min(went) > 1, str(went))
+
 	host.cmd("write", "f32", "@i_trigman:trigman+2a8", "0.5")
 	time.sleep(4)
 	over = [game.cmd("read", "u8", "@i_trigman:trigman+f51", "1").split()[-1:] for game in both]
 	check("the battle ends on both PCs", over == [["1"], ["1"]], str(over))
 	check("no mod crashed", not any("crash" in (game.folder / "modkit/modkit.log").read_text(errors="replace") for game in both))
+
+
+def clock(game):
+	"""Seconds of the battle, from 0 to 5 again and again."""
+	return float(game.cmd("read", "f32", "@i_trigman:trigman+2a4", "1").split()[-1])
 
 
 def side_of(game):

@@ -10,7 +10,7 @@ host's state several times in a second. If the host leaves, each player goes on 
 - An order takes the time to the host and back before the units obey.
 - A unit takes orders only from the player who commands it, also in the same side.
 - A battle in this mod changes no campaign and no saved progress.
-- The game stops while another window is in front. If the host changes to another window in the battle, all players wait.
+- The battle goes on while another window is in front of the game.
   In the menu the server stays open.
 
 ## No connection

@@ -18,6 +18,11 @@ namespace
 	const size_t   divisions_vt_squad = 0x58;                  // squad*( divisions, u32 code )
 	const size_t   squad_commander    = 0x38c;                 // four letters
 	const uint32_t person = 0x52455355, computer = 0x4d454e45; // "USER", "ENEM"
+	const size_t   techn_places = 0x2050;                      // place[], one for each man of the crew
+	const size_t   place_size   = 0x190;
+	const size_t   place_point  = 0x90;   // float[4]
+	const size_t   place_away   = 0xa0;   // u8: he goes to the point instead of his place, to fetch shells
+	const size_t   human_post   = 0x49cd; // u8: his gun does not need him, and he waits at a random spot behind it
 
 	const gtm_api* gt;
 	int            corrected; // for the test
@@ -26,6 +31,19 @@ namespace
 	T& at( void* object, size_t offset )
 	{
 		return *( T* )( ( char* )object + offset );
+	}
+
+	// The place of a man at a gun, or nullptr. He keeps it while he is away from the gun.
+	void* place_at_gun( void* man )
+	{
+		void* gun  = gt->vehicle_of( man );
+		int   seat = gun && gt->vehicle_kind( gun ) == GTM_GUN ? gt->vehicle_seat( man ) : -1;
+		return seat >= 0 ? at<char*>( gun, techn_places ) + seat * place_size : nullptr;
+	}
+
+	bool away( void* man, void* place )
+	{
+		return place && ( at<uint8_t>( place, place_away ) || at<uint8_t>( man, human_post ) );
 	}
 } // namespace
 
@@ -133,6 +151,7 @@ bool units::put_places( writer& w, int size, const filter& which )
 			void* vehicle = man.on_foot ? nullptr : gt->vehicle_of( unit );
 			inside        = vehicle ? ( uint16_t )orders::name_of( vehicle ).uid : ( uint16_t )0;
 			seat          = vehicle ? ( uint8_t )gt->vehicle_seat( unit ) : ( uint8_t )0;
+			what |= away( unit, place_at_gun( unit ) ) ? 16 : 0;
 		}
 		else
 		{
@@ -176,6 +195,19 @@ int units::next_damage( orders::unit& u, uint8_t* out, int size )
 		}
 	}
 	return 0;
+}
+
+void units::back_to_guns()
+{
+	static void* list[4096];
+	int          found = std::min( gt->units( "i_human", list, 4096 ), 4096 );
+	for ( int i = 0; i < found; ++i )
+	{
+		if ( void* place = place_at_gun( list[i] ) )
+		{
+			at<uint8_t>( place, place_away ) = 0;
+		}
+	}
 }
 
 static unsigned again[65536]; // when a man may be sent to his vehicle the next time
@@ -268,6 +300,16 @@ static void take( reader& r, const units::filter* deployment )
 		if ( !health )
 		{
 			continue;
+		}
+		if ( void* place = place_at_gun( unit ) )
+		{
+			float to[4] = { x, man.position[1], z, 1 };
+			memcpy( &at<float>( place, place_point ), to, sizeof to );
+			at<uint8_t>( place, place_away ) = ( what & 16 ) != 0;
+			if ( what & 16 )
+			{
+				continue; // he walks: the engine would take him back to the gun after units::place
+			}
 		}
 		bool  foot = what & 4;
 		float free = gt->soldier_taken() == unit || !foot ? 5.0f : 2.5f; // who still climbs in counts as seated: the engine seats him
@@ -391,7 +433,8 @@ void units::list( const char* file, char* reply, size_t size )
 			}
 			if ( !gt->soldier_state( list[i], &man ) )
 			{
-				fprintf( out, "%s %.4s man %.2f %.2f alive %d foot %d health %.2f\n", gt->unit_name( list[i] ), ( char* )&side_now, ( double )man.position[0], ( double )man.position[2], man.alive, man.on_foot, ( double )man.health );
+				void* place = place_at_gun( list[i] );
+				fprintf( out, "%s %.4s man %.2f %.2f alive %d foot %d health %.2f away %d\n", gt->unit_name( list[i] ), ( char* )&side_now, ( double )man.position[0], ( double )man.position[2], man.alive, man.on_foot, ( double )man.health, place ? away( list[i], place ) : -1 );
 			}
 			else if ( !gt->vehicle_state( list[i], &car ) )
 			{

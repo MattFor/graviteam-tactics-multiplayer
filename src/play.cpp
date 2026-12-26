@@ -32,6 +32,7 @@ namespace
 	const size_t gamespec_vt_pace = 0xa0;  // void( gamespec, int ): 0 is normal speed
 	const size_t trigman_end_in   = 0x2a8; // float seconds, -1 without an end in sight
 	const size_t trigman_over     = 0xf51; // u8
+	const size_t window_goes_on   = 0x2a9; // u8, the engine's option lost_fwork: work while another window is in front
 	const int    most_platoons    = 256;
 
 	const gtm_api* gt;
@@ -366,6 +367,7 @@ namespace
 	{
 		note( "%s. The battle goes on without the others", why );
 		on = false;
+		s.host ? ( void )0 : units::back_to_guns();
 		gt->session( 0 );
 		for ( int i = 1; i < session::most; ++i )
 		{
@@ -917,6 +919,15 @@ namespace
 	}
 } // namespace
 
+// Nobody waits for a player who has another window in front. A timer, because the game draws nothing then.
+static void CALLBACK go_on( HWND, UINT, UINT_PTR, DWORD )
+{
+	if ( void* window = gt->find( "i_window", "window" ) )
+	{
+		at<uint8_t>( window, window_goes_on ) = on;
+	}
+}
+
 void play::start( const gtm_api* api, const session& from )
 {
 	gt = api, s = from;
@@ -931,6 +942,7 @@ void play::start( const gtm_api* api, const session& from )
 	std::fill( std::begin( budget ), std::end( budget ), 40.0f );
 	gt->on_message( "i_gamecam", "gamecam", "tick", GTM_AFTER, frame, nullptr );
 	gt->on_message( "i_cursor", "cursor", "render", GTM_AFTER, render, nullptr );
+	SetTimer( nullptr, 0, 100, go_on );
 }
 
 void play::command( const char* args, char* reply, size_t size )

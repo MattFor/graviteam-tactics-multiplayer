@@ -24,6 +24,8 @@ namespace units
 	void take_places( reader& r );
 	// The same in the deployment, for the units that may stand there: each one exactly, and nothing else.
 	void take_deployment( reader& r, const filter& which );
+	// Guest, after the host has gone: nobody tells the men any more when they may come back.
+	void back_to_guns();
 	// Guest: he got in or out here, and the host does not know it yet.
 	void rode( void* man );
 
