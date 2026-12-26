@@ -56,9 +56,40 @@ address p {
 	margin: 0;
 }
 
-address p + p a {
-	display: inline-block;
-	padding: 0.4rem 0.75rem 0.4rem 0;
+.with-marks {
+	display: flex;
+	gap: 1.25rem;
+}
+
+.with-marks a {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.4rem 0;
+}
+
+.mark {
+	width: 1.25rem;
+	height: 1.25rem;
+	fill: currentcolor;
+}
+
+.support {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	font-weight: 600;
+}
+
+.support svg {
+	width: 2.5rem;
+	height: 1.875rem;
+	margin-top: -0.25rem;
+	fill: none;
+	stroke: var(--green);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 h1,
