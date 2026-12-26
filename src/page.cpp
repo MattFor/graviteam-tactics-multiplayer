@@ -147,6 +147,30 @@ void page::servers( const char ( *lines )[80], int count )
 	}
 }
 
+void page::test( const char* args, char* reply, size_t size )
+{
+	const char* wanted = strncmp( args, "press ", 6 ) ? nullptr : args + 6;
+	size_t      used   = ( size_t )snprintf( reply, size, "%s\n", wanted ? "error: no such row" : message );
+	for ( int i = 1; i < rows; ++i )
+	{
+		const char* label = options[i].label;
+		if ( !label || !*label )
+		{
+			continue;
+		}
+		if ( wanted && options[i].kind == GTM_ACTION && !strncmp( label, wanted, strlen( wanted ) ) )
+		{
+			changed( i, nullptr );
+			snprintf( reply, size, "ok" );
+			return;
+		}
+		if ( !wanted && used < size )
+		{
+			used += ( size_t )snprintf( reply + used, size - used, "%s\n", label );
+		}
+	}
+}
+
 void page::status( const char* fmt, ... )
 {
 	va_list args;
@@ -189,7 +213,7 @@ void page::start( const gtm_api* api, const actions& what )
 	set( refresh, GTM_ACTION, "Refresh the list" );
 	set( host_title, GTM_HEADING, "Own server" );
 	text( server_name, "Name", "server", my_server, sizeof my_server );
-	set( mission_choice, GTM_CHOICE, "Battle", nullptr, &mission_value );
+	set( mission_choice, GTM_CHOICE, "Battle", "battle", &mission_value );
 	options[mission_choice].choices = mission_names;
 	set( mode, GTM_CHOICE, "Players fight", "versus", &mode_value );
 	options[mode].choices = modes;

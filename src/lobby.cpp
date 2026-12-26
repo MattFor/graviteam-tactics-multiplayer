@@ -363,6 +363,10 @@ namespace
 
 	void lost( const net_event& e )
 	{
+		if ( now == step::begin )
+		{
+			return; // he starts already
+		}
 		if ( s.host )
 		{
 			if ( player* p = seat_of( e.peer ) )

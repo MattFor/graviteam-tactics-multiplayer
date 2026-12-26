@@ -41,5 +41,7 @@ namespace page
 	void servers( const char ( *lines )[80], int count );
 	void status( const char* fmt, ... );
 	// Shows the lobby with one line for each player instead of the list. count 0 goes back to the list.
+	// For tests: "press LABEL" does what a click on this row does, anything else prints the rows.
+	void test( const char* args, char* reply, size_t size );
 	void lobby( const char* title, const char ( *lines )[80], int count, bool host, bool versus );
 } // namespace page

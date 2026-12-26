@@ -2,6 +2,7 @@
 #include "battle.h"
 #include "lobby.h"
 #include "orders.h"
+#include "page.h"
 #include "play.h"
 #include "units.h"
 #include <cstdio>
@@ -15,6 +16,11 @@ namespace
 	void render( void*, void*, void* )
 	{
 		lobby::frame();
+	}
+
+	void page_command( const char* args, char* reply, size_t size, void* )
+	{
+		page::test( args, reply, size );
 	}
 
 	void command( const char* args, char* reply, size_t size, void* )
@@ -58,6 +64,7 @@ extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 	}
 	else if ( !strstr( GetCommandLineA(), "tacgame" ) )
 	{
+		gt->add_command( "lobby", "the page in the menu, for tests: lobby | lobby press LABEL", page_command, nullptr );
 		lobby::start( gt );
 		gt->on_message( "i_cursor", "cursor", "render", GTM_AFTER, render, nullptr );
 	}

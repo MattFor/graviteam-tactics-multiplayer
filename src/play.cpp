@@ -406,6 +406,7 @@ namespace
 			int      count;
 			if ( !r.done() || !seat || seat >= session::most || !s.players[seat].used || s.players[seat].peer >= 0 || memcmp( ticket, s.players[seat].ticket, 16 ) )
 			{
+				gt->log( "multiplayer: somebody without a ticket for seat %d", seat );
 				return net_drop( link, e.peer );
 			}
 			if ( sum != orders::fingerprint( &count ) )
