@@ -6,9 +6,8 @@
 // Build of 18 December 2026. The modkit switches itself off on another build, and then no mod runs.
 namespace
 {
-	const size_t intereff_vt_order  = 0xa8; // int ( intereff, order*, list*, extra*, queued, by_cursor )
 	const size_t intereff_formation = 0x2f8;
-	const size_t formation_vt_order = 0x80; // int ( formation, order*, list*, extra*, queued, -1 )
+	const size_t formation_vt_order = 0x80; // int ( formation, order*, list*, extra*, queued, -1 ): the way of all orders
 	const size_t object_uid         = 0x70;
 	const size_t object_vt_code     = 0x2a0; // uint32 ( object )
 	const size_t unit_side          = 0x820;
@@ -26,7 +25,7 @@ namespace
 		uint32_t room, count;
 	};
 
-	using order_fn = int ( * )( void*, engine_order*, engine_list*, uint32_t*, char, char );
+	using order_fn = int ( * )( void*, engine_order*, engine_list*, uint32_t*, char, int );
 
 	const gtm_api*   gt;
 	orders::given_fn given;
@@ -61,12 +60,12 @@ namespace
 		return nullptr;
 	}
 
-	int on_order( void* intereff, engine_order* what, engine_list* who, uint32_t* extra, char queued, char by_cursor )
+	int on_order( void* formation, engine_order* what, engine_list* who, uint32_t* extra, char queued, int last )
 	{
 		orders::order o = {};
 		if ( who->count && who->count <= orders::max_units )
 		{
-			o.type = what->type, o.queued = queued != 0, o.by_cursor = by_cursor != 0, o.has_extra = extra != nullptr, o.count = who->count;
+			o.type = what->type, o.queued = queued != 0, o.has_extra = extra != nullptr, o.count = who->count;
 			memcpy( o.place, what->place, sizeof o.place );
 			memcpy( o.direction, what->direction, sizeof o.direction );
 			extra ? ( void )memcpy( o.extra, extra, sizeof o.extra ) : ( void )0;
@@ -75,22 +74,23 @@ namespace
 			{
 				o.units[i] = name_of( who->units[i] );
 			}
-			if ( given( o ) )
+			if ( given( o, at<uint32_t>( who->units[0], unit_side ) ) )
 			{
-				return 0;
+				return -1;
 			}
 		}
-		return original( intereff, what, who, extra, queued, by_cursor );
+		return original( formation, what, who, extra, queued, last );
 	}
 } // namespace
 
 bool orders::start( const gtm_api* api, given_fn fn )
 {
 	gt = api, given = fn;
-	void* intereff = gt->find( "i_intereff", "intereff" );
-	if ( intereff && !original )
+	void* intereff  = gt->find( "i_intereff", "intereff" );
+	void* formation = intereff ? at<void*>( intereff, intereff_formation ) : nullptr;
+	if ( formation && !original )
 	{
-		original = ( order_fn )gt->hook_vtable( at<void*>( intereff, 0 ), intereff_vt_order, ( void* )on_order );
+		original = ( order_fn )gt->hook_vtable( at<void*>( formation, 0 ), formation_vt_order, ( void* )on_order );
 	}
 	return original != nullptr;
 }
@@ -140,7 +140,7 @@ bool orders::carry_out( const order& o )
 {
 	void* intereff = gt->find( "i_intereff", "intereff" );
 	void* units[max_units];
-	if ( !intereff || !o.count || o.count > max_units )
+	if ( !intereff || !original || !o.count || o.count > max_units )
 	{
 		return false;
 	}
@@ -160,9 +160,7 @@ bool orders::carry_out( const order& o )
 	engine_list who = { units, o.count, o.count };
 	uint32_t    extra[5];
 	memcpy( extra, o.extra, sizeof extra );
-	void* formation = at<void*>( intereff, intereff_formation );
-	auto  fn        = at<int ( * )( void*, engine_order*, engine_list*, uint32_t*, char, int )>( at<void*>( formation, 0 ), formation_vt_order );
-	return fn( formation, &what, &who, o.has_extra ? extra : nullptr, ( char )o.queued, -1 ) != -1;
+	return original( at<void*>( intereff, intereff_formation ), &what, &who, o.has_extra ? extra : nullptr, ( char )o.queued, -1 ) != -1;
 }
 
 uint32_t orders::fingerprint( int* count )

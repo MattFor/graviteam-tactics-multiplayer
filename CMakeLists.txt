@@ -13,7 +13,7 @@ add_compile_options(-Wall -Wextra -fno-exceptions -fno-rtti)
 # no runtime DLLs: the game folder has none of them
 add_link_options(-static)
 
-add_library(multiplayer SHARED src/multiplayer.cpp src/orders.cpp)
+add_library(multiplayer SHARED src/multiplayer.cpp src/orders.cpp src/page.cpp src/units.cpp src/battle.cpp)
 
 # cmake --install build --prefix "<game folder>"
 install(TARGETS multiplayer RUNTIME DESTINATION modkit/mods)

@@ -11,7 +11,7 @@ extern "C"
 {
 #endif
 
-#define GTM_API_VERSION 3
+#define GTM_API_VERSION 4
 
 	// An engine message handler. message + 0x08 is its name, message + 0x10 the time step of "tick" and "ctrl_tick".
 	typedef void ( *gtm_message_fn )( void* object, void* message, void* user );
@@ -185,7 +185,9 @@ extern "C"
 		GTM_NUMBER, // value from low to high in steps
 		GTM_CHOICE, // value is the index of one of choices
 		GTM_KEY,    // value is a Windows virtual-key code, 0 for none
-		GTM_ACTION  // a button: changed is called, value may be NULL
+		GTM_ACTION, // a button: changed is called, value may be NULL
+		GTM_TEXT    // since version 4: the player types printable ASCII. choices points to a char[high] of the mod instead,
+		            // value may be NULL, and low 1 shows stars, for a password
 	};
 
 	typedef struct gtm_option
@@ -193,8 +195,8 @@ extern "C"
 		int                kind;
 		const char*        section; // where the value is in the settings file of the mod, modkit/mods/<mod>.ini
 		const char*        key;     // NULL: the value is not saved
-		const char*        label;
-		float*             value; // of the mod. The loader reads it from the file once and writes it when the player changes it
+		const char*        label;   // since version 4: the menu leaves the row out while this is ""
+		float*             value;   // of the mod. The loader reads it from the file once and writes it when the player changes it
 		float              low, high, step;
 		const char* const* choices; // NULL after the last one
 	} gtm_option;
@@ -424,6 +426,9 @@ extern "C"
 
 		// The weapons of a vehicle that load now are ready at once.
 		int ( *vehicle_reload )( void* vehicle );
+
+		// Since version 4. Many filled rectangles of one colour, each x, y, width, height. Much faster than draw_rect for each.
+		void ( *draw_rects )( const float ( *rects )[4], int count, uint32_t argb );
 	} gtm_api;
 
 	// Called once on the game's main thread after the engine has started. Return 0 to stay loaded.

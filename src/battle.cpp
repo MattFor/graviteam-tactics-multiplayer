@@ -1,0 +1,112 @@
+#include "battle.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string_view>
+#include <windows.h>
+
+// Build of 18 December 2026, adv_opgame.
+namespace
+{
+	const size_t missions      = 0x6d60; // of opgame: mission[], and the count at + 0xc
+	const size_t mission_size  = 0xc18;
+	const size_t mission_name  = 0x9e6; // char[]: the file without its ending
+	const size_t mission_pack  = 0xba0;
+	const size_t find_in_pack  = 0x84cf0;  // u32( pack, char* name, char* folder, char* language ), -1 without it
+	const size_t text_name     = 0x1782e8; // the texts that the menu gives to it
+	const size_t text_folder   = 0x1782f8;
+	const size_t text_language = 0x1737f0;
+	const size_t unpack        = 0x1bac0;  // void*( pack, u32 )
+	const size_t unpack_free   = 0x1bb40;  // void( pack, void* )
+	const size_t start_battle  = 0x12cd30; // void( opgame, char* "*:*" )
+	const size_t text_all      = 0x177700;
+	const size_t most_bytes    = 16 << 20;
+	const char   start_file[]  = "data\\common\\shared\\config\\tacgame_image.cfgpack";
+
+	template <class T>
+	T& at( void* object, size_t offset )
+	{
+		return *( T* )( ( char* )object + offset );
+	}
+
+	template <class F>
+	F* function( char* base, size_t rva )
+	{
+		return ( F* )( void* )( base + rva );
+	}
+} // namespace
+
+std::vector<uint8_t> battle::load( const gtm_api* gt, const char* mission )
+{
+	char* menu   = ( char* )gt->module( "adv_opgame" );
+	void* opgame = menu ? gt->find( "i_opgame", "opgame" ) : nullptr;
+	char* list   = opgame ? at<char*>( opgame, missions ) : nullptr;
+	for ( uint32_t i = 0; list && i < at<uint32_t>( opgame, missions + 0xc ); ++i, list += mission_size )
+	{
+		char* pack = at<char*>( list, mission_pack );
+		if ( !pack || strcmp( list + mission_name, mission ) )
+		{
+			continue;
+		}
+		uint32_t place = function<uint32_t( void*, char*, char*, char* )>( menu, find_in_pack )( pack, menu + text_name, menu + text_folder, menu + text_language );
+		if ( place == ~0u )
+		{
+			return {};
+		}
+		char*  table = at<char*>( pack, 0xa8 );
+		size_t size  = at<size_t>( table, ( at<uint32_t>( table, 8 ) + ( size_t )place * 16 ) * 8 + 0x50 );
+		void*  data  = size && size < most_bytes ? function<void*( void*, uint32_t )>( menu, unpack )( pack, place ) : nullptr;
+		if ( !data )
+		{
+			return {};
+		}
+		std::vector<uint8_t> image( ( uint8_t* )data, ( uint8_t* )data + size );
+		function<void( void*, void* )>( menu, unpack_free )( pack, data );
+		return image;
+	}
+	return {};
+}
+
+bool battle::other_side( std::vector<uint8_t>& image )
+{
+	auto value = [&]( std::string_view name ) -> uint8_t* {
+		auto found = std::search( image.begin(), image.end(), name.begin(), name.end() );
+		return found == image.end() || found - image.begin() < 32 ? nullptr : &*found - 32;
+	};
+	uint8_t* mine   = value( std::string_view( "user_side", 10 ) );
+	uint8_t* theirs = value( std::string_view( "enemy_side", 11 ) );
+	if ( !mine || !theirs )
+	{
+		return false;
+	}
+	std::swap_ranges( mine, mine + 4, theirs );
+	int squads = 0;
+	for ( size_t i = 0; i + 4 <= image.size(); i += 4 ) // who commands each squad
+	{
+		bool own = !memcmp( &image[i], "USER", 4 );
+		if ( own || !memcmp( &image[i], "ENEM", 4 ) )
+		{
+			memcpy( &image[i], own ? "ENEM" : "USER", 4 );
+			++squads;
+		}
+	}
+	return squads > 1;
+}
+
+bool battle::begin( const gtm_api* gt, const std::vector<uint8_t>& image )
+{
+	char* menu   = ( char* )gt->module( "adv_opgame" );
+	void* opgame = menu ? gt->find( "i_opgame", "opgame" ) : nullptr;
+	FILE* out    = opgame && !image.empty() ? fopen( start_file, "wb" ) : nullptr;
+	if ( !out )
+	{
+		return false;
+	}
+	bool good = fwrite( image.data(), 1, image.size(), out ) == image.size();
+	good      = !fclose( out ) && good;
+	if ( good )
+	{
+		function<void( void*, char* )>( menu, start_battle )( opgame, menu + text_all );
+	}
+	return good;
+}

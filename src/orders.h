@@ -19,13 +19,14 @@ namespace orders
 		float    place[4], direction[4];
 		unit     target; // uid 0: none
 		uint32_t extra[5];
-		uint8_t  has_extra, queued, by_cursor;
+		uint8_t  has_extra, queued;
 		uint32_t count;
 		unit     units[max_units];
 	};
 
-	// Called for each order that the player gives. True: the engine does not carry it out now.
-	using given_fn = bool ( * )( const order& );
+	// Called for each order that a player or the computer's commander gives. side: of the units.
+	// True: the engine does not carry it out now.
+	using given_fn = bool ( * )( const order&, uint32_t side );
 
 	bool start( const gtm_api* api, given_fn given );
 	// Why the order must not go to the engine, or nullptr. side: every unit must belong to it.
