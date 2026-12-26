@@ -62,7 +62,7 @@ address p {
 
 .with-marks {
 	display: flex;
-	gap: 1.25rem;
+	gap: 2.5rem;
 }
 
 .with-marks a {
@@ -87,6 +87,7 @@ address p {
 	display: flex;
 	justify-content: flex-end;
 	gap: 0.5rem;
+	padding-right: 0.9rem;
 	font-weight: 600;
 }
 
