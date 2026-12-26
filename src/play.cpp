@@ -19,7 +19,7 @@ namespace
 		give,      // an order: from a guest a wish, from the host a fact
 		damage,    // host: the damage of one vehicle
 		places,    // host, unreliable: where units are
-		steer,     // guest, unreliable: what he steers himself
+		steer,     // everybody, unreliable: what this player steers himself. The host sends it on
 		over       // host: the battle has ended
 	};
 
@@ -349,7 +349,13 @@ namespace
 
 	// ---- messages
 
-	void steered( int who, reader& r )
+	// The own player is 0 for the modkit, so the host gets the free number on the PC of a guest.
+	int hand_of( int who )
+	{
+		return who ? who : s.me;
+	}
+
+	bool steered( int who, reader& r )
 	{
 		gtm_hand     h      = {};
 		uint32_t     number = r.get<uint32_t>();
@@ -361,7 +367,7 @@ namespace
 		units::get_hand( r, h );
 		if ( !r.done() || ( int32_t )( number - steer_seen[who] ) <= 0 )
 		{
-			return;
+			return false;
 		}
 		steer_seen[who] = number, last_seen[who] = GetTickCount();
 		h.vehicle = car.uid && owner_of( car ) == who ? orders::find( car ) : nullptr;
@@ -372,7 +378,8 @@ namespace
 		{
 			h.rider = nullptr;
 		}
-		gt->hand_set( who, &h );
+		gt->hand_set( hand_of( who ), &h );
+		return true;
 	}
 
 	void from_guest( const net_event& e )
@@ -415,7 +422,14 @@ namespace
 		}
 		if ( kind == steer && !e.reliable )
 		{
-			return steered( who, r );
+			r.get<uint8_t>(); // whom he says he is does not matter
+			if ( GetTickCount() - last_seen[who] >= 20 && steered( who, r ) )
+			{
+				writer w;
+				w.put( kind ).put( ( uint8_t )who ).raw( e.data + 2, ( size_t )e.size - 2 );
+				send( w, false, who );
+			}
+			return;
 		}
 		orders::order o;
 		if ( kind != give || !get_order( r, o ) )
@@ -496,6 +510,12 @@ namespace
 					places_number = number;
 					units::take_places( r );
 				}
+				break;
+			}
+			case steer:
+			{
+				int who = r.get<uint8_t>();
+				who < session::most&& who != s.me ? ( void )steered( who, r ) : ( void )0;
 				break;
 			}
 			case over:
@@ -639,18 +659,18 @@ namespace
 				send( w );
 			}
 		}
-		for ( int i = 1; i < session::most; ++i )
+	}
+
+	void hands( unsigned time )
+	{
+		for ( int i = 0; i < session::most; ++i )
 		{
 			if ( last_seen[i] && time - last_seen[i] > 1000 )
 			{
 				last_seen[i] = 0;
-				gt->hand_set( i, nullptr );
+				gt->hand_set( hand_of( i ), nullptr );
 			}
 		}
-	}
-
-	void guest_frame( unsigned time )
-	{
 		gtm_hand h;
 		gt->hand_get( &h );
 		if ( h.rides != rides )
@@ -659,11 +679,11 @@ namespace
 			units::rode( h.rider );
 		}
 		last_held = h.vehicle || h.soldier ? time : last_held;
-		if ( time - last_held < 1000 && time - last_steer >= 50 ) // the host also hears that he let go
+		if ( time - last_held < 1000 && time - last_steer >= 50 ) // the others also hear that he let go
 		{
 			last_steer = time;
 			writer w;
-			w.put( ( uint8_t )steer ).put( ++steer_number );
+			w.put( ( uint8_t )steer ).put( ( uint8_t )s.me ).put( ++steer_number );
 			for ( void* u : { h.vehicle, h.soldier, h.rides ? h.rider : nullptr, h.rides ? h.ride : nullptr } )
 			{
 				orders::unit name = u ? orders::name_of( u ) : orders::unit{};
@@ -690,7 +710,8 @@ namespace
 			return;
 		}
 		unsigned time = GetTickCount();
-		s.host ? host_frame( time ) : guest_frame( time );
+		s.host ? host_frame( time ) : ( void )0;
+		hands( time );
 		if ( void* gamespec = gt->find( "i_gamespec", "gamespec" ) )
 		{
 			if ( s.host && !ended && at<uint8_t>( gamespec, gamespec_over ) )
