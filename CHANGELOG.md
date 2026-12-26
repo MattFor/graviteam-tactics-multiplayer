@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.0] - 16:55 CET 26-12-2026
 
 ### Added
 
@@ -17,4 +17,5 @@
 - An encrypted connection from player to player, with an optional password.
 - The hub, which keeps the list of servers.
 
+[1.1.0]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.1.0
 [1.0.0]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.0.0
