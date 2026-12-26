@@ -27,8 +27,7 @@ int main( int count, char** words )
 		snprintf( p.name, sizeof p.name, i ? "Guest" : "Host" );
 		memset( p.ticket, 3 + i, sizeof p.ticket );
 	}
-	s.ends[0]   = { 0x7f000001, ( uint16_t )( s.host ? 47002 : 47001 ) };
-	s.end_count = 1;
+	s.ends[s.host] = { 0x7f000001, ( uint16_t )( s.host ? 47002 : 47001 ) };
 	for ( size_t i = 0; i < sizeof s; ++i )
 	{
 		printf( "%02x", ( ( const uint8_t* )&s )[i] );

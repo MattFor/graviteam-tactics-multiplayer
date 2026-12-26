@@ -23,8 +23,7 @@ struct session
 	bool        versus, cheats;
 	int         me; // the own place in players; the host has 0
 	player      players[most];
-	net_address ends[32]; // where the others are
-	int         end_count;
+	net_address ends[most]; // where the others are, as in players. A guest knows only the host
 };
 
 // The battle process gets the session as text in its environment, so it is never on the disk.

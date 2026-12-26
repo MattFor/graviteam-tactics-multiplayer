@@ -128,6 +128,7 @@ namespace
 		net_address endpoints[net_max_endpoints];
 		int         count;
 		int64_t     next, until;
+		bool        came;  // he is connected: his place is taken
 		int         wrong; // passwords, and their tags: the same one again is only a repeat
 		uint8_t     tried[5][16];
 	};
@@ -638,7 +639,7 @@ namespace
 		int64_t now = clock_ms();
 		for ( guest& g : n.guests )
 		{
-			for ( int i = 0; i < g.count && now < g.until && g.wrong < ( int )std::size( g.tried ); ++i )
+			for ( int i = 0; i < g.count && now < g.until && !g.came && g.wrong < ( int )std::size( g.tried ); ++i )
 			{
 				if ( g.endpoints[i].ip == from.ip ) // a router can give it another port for the host
 				{
@@ -746,7 +747,7 @@ namespace
 			start( *place, from, keys.down, keys.up );
 			memcpy( place->theirs, client, 32 );
 			memcpy( n.used[n.used_count++], client, 32 );
-			place->live = true;
+			place->live = g->came = true;
 			if ( n.used_count == ( int )std::size( n.used ) )
 			{
 				renew( n );
@@ -1195,10 +1196,19 @@ void net_expect( net* n, const net_address* endpoints, int count )
 		return;
 	}
 	std::lock_guard hold( n->lock );
-	guest&          g = n->guests[n->guest_next++ % expected];
-	g                 = {};
-	g.count           = count;
-	g.until           = clock_ms() + handshake_time;
+	for ( guest& g : n->guests )
+	{
+		if ( g.count == count && std::equal( endpoints, endpoints + count, g.endpoints ) )
+		{
+			g.until = clock_ms() + handshake_time;
+			g.came  = false;
+			return;
+		}
+	}
+	guest& g = n->guests[n->guest_next++ % expected];
+	g        = {};
+	g.count  = count;
+	g.until  = clock_ms() + handshake_time;
 	std::copy_n( endpoints, count, g.endpoints );
 }
 
@@ -1357,6 +1367,12 @@ void net_drop( net* n, int peer )
 	{
 		lose( *n, n->peers[peer], net_why::left );
 	}
+}
+
+net_address net_peer( const net* n, int peer )
+{
+	std::lock_guard hold( const_cast<net*>( n )->lock );
+	return peer >= 0 && peer < net_max_peers && n->peers[peer].live ? n->peers[peer].address : net_address{};
 }
 
 int net_ping( net* n, int peer )

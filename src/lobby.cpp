@@ -44,7 +44,9 @@ namespace
 	char                 server[41], mission[33], title[80], tags[2][5];
 	uint8_t              image_hash[32];
 	std::vector<uint8_t> image;
-	unsigned             since, updated;
+	unsigned             since, updated, told;
+	unsigned             came[net_max_peers]; // when a peer connected, 0 after he said who he is
+	bool                 news;                // the others do not know the state yet
 	int                  most_players;
 	const char* const    stun_servers[] = { "stun.cloudflare.com", "stun.l.google.com" };
 	const uint16_t       stun_ports[]   = { 3478, 19302 };
@@ -89,6 +91,7 @@ namespace
 
 	void send_state()
 	{
+		news = false, told = GetTickCount();
 		for ( int i = 1; i < session::most; ++i )
 		{
 			if ( !s.players[i].used )
@@ -166,14 +169,6 @@ namespace
 		hub_create( list, entry, mine, count );
 	}
 
-	void remember( const net_address* a, int count )
-	{
-		for ( int i = 0; i < count; ++i )
-		{
-			s.ends[s.end_count++ % ( int )std::size( s.ends )] = a[i];
-		}
-	}
-
 	void answered( const hub_answer& a )
 	{
 		if ( a.task == hub_task::list )
@@ -221,12 +216,10 @@ namespace
 				for ( const hub_guest& g : a.joins )
 				{
 					net_expect( link, g.endpoints, g.count );
-					remember( g.endpoints, g.count );
 				}
 				break;
 			case hub_task::join:
 				memcpy( s.server, found[wanted].id, sizeof s.server );
-				remember( a.host.endpoints, a.host.count );
 				now = net_join( link, s.server, s.password, found[wanted].key, a.host.endpoints, a.host.count ) ? step::join : now;
 				break;
 			default:
@@ -270,7 +263,8 @@ namespace
 				snprintf( free.name, sizeof free.name, "%s", *name ? name : "Player" );
 				free.used = 1, free.peer = e.peer, free.side = s.versus && on[1] < on[0];
 				RtlGenRandom( free.ticket, sizeof free.ticket );
-				return send_state();
+				came[e.peer] = 0, news = true;
+				return;
 			}
 			return net_drop( link, e.peer );
 		}
@@ -291,7 +285,7 @@ namespace
 		{
 			return net_drop( link, e.peer );
 		}
-		send_state();
+		news = true;
 	}
 
 	void start_battle()
@@ -326,6 +320,7 @@ namespace
 		uint8_t kind = r.get<uint8_t>();
 		if ( kind == begin && r.done() && now == step::lobby && !image.empty() )
 		{
+			s.ends[0] = net_peer( link, 0 );
 			return start_battle();
 		}
 		if ( kind != state )
@@ -458,11 +453,13 @@ namespace
 		{
 			return page::status( "Nobody has joined yet" );
 		}
+		send_state();
 		uint8_t go = begin;
 		for ( const player& p : s.players )
 		{
 			if ( p.used && &p != s.players )
 			{
+				s.ends[&p - s.players] = net_peer( link, p.peer );
 				net_send( link, p.peer, true, &go, 1 );
 			}
 		}
@@ -529,6 +526,10 @@ void lobby::frame()
 					w.put( ( uint8_t )hello ).text( game_name() ).text( s.players[0].name );
 					net_send( link, 0, true, w.data(), w.size() );
 				}
+				else
+				{
+					came[e.peer] = time | 1;
+				}
 				break;
 			case net_kind::message:
 				s.host ? to_host( e ) : to_guest( e );
@@ -540,6 +541,18 @@ void lobby::frame()
 			default:
 				break;
 		}
+	}
+	for ( int i = 0; link && s.host && i < net_max_peers; ++i )
+	{
+		if ( came[i] && ( int )( time - came[i] ) > 5000 )
+		{
+			came[i] = 0;
+			net_drop( link, i ); // he holds a place and does not say who he is
+		}
+	}
+	if ( link && news && now == step::lobby && time - told > 200 )
+	{
+		send_state();
 	}
 	if ( link && s.host && now == step::lobby && time - updated > 3000 )
 	{

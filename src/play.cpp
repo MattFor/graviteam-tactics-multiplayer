@@ -48,8 +48,10 @@ namespace
 	unsigned       last_places, last_deploy, last_steer, last_damage, last_seen[session::most], joining /* since when the guest tries */, last_held;
 	int            rides;
 	uint32_t       steer_number, places_number, steer_seen[session::most], places_seen[session::most];
-	int            packets[session::most]; // places from a guest since the last 100 ms
-	float          budget[session::most];  // orders a guest may give now
+	int            packets[session::most];        // places from a guest since the last 100 ms
+	int            refused[session::most];        // orders of a guest over his limit
+	unsigned       expected, came[net_max_peers]; // host: waits for the players; when a peer connected, 0 after he showed his ticket
+	float          budget[session::most];         // orders a guest may give now
 	char           note_text[120];
 	unsigned       note_until;
 
@@ -149,6 +151,14 @@ namespace
 		{
 			extra = r.get<uint32_t>();
 		}
+		// what the interface can give: the shape, the density and the rows of a formation, and ten marks
+		o.extra[0] = 0, o.extra[1] = std::min( o.extra[1], 2u ), o.extra[2] = std::min( o.extra[2], 2u ), o.extra[3] = std::clamp( o.extra[3], 1u, 3u ), o.extra[4] &= 0x100003ff;
+		float area[4];
+		if ( !gt->battle_area( area ) )
+		{
+			o.place[0] = std::clamp( o.place[0], area[0] - 2000, area[2] + 2000 );
+			o.place[2] = std::clamp( o.place[2], area[1] - 2000, area[3] + 2000 );
+		}
 		o.target.uid = r.get<uint32_t>(), o.target.code = r.get<uint32_t>();
 		o.count = r.get<uint8_t>();
 		for ( uint32_t i = 0; i < o.count && i < orders::max_units; ++i )
@@ -158,7 +168,6 @@ namespace
 		return r.done() && o.count && o.count <= orders::max_units;
 	}
 
-	// Each order of the engine comes here first.
 	bool may_place( uint32_t squad )
 	{
 		uint8_t who = owner_of( squad );
@@ -181,6 +190,7 @@ namespace
 		return r.done();
 	}
 
+	// Each order of the engine comes here first.
 	bool given( const orders::order& o, bool by_player )
 	{
 		if ( !on || !set_up || ( o.type >= 26 && o.type <= 30 ) ) // the deployment has its own messages
@@ -248,7 +258,7 @@ namespace
 
 	void join( const char* text )
 	{
-		net_join( link, s.server, s.password, s.host_key, s.ends, std::min( s.end_count, net_max_endpoints ) );
+		net_join( link, s.server, s.password, s.host_key, s.ends, 1 );
 		note( text, s.players[0].name );
 	}
 
@@ -412,7 +422,7 @@ namespace
 		h.soldier = man.uid && owner_of( man ) == who ? orders::find( man ) : nullptr;
 		h.rider   = rider.uid && owner_of( rider ) == who ? orders::find( rider ) : nullptr;
 		h.ride    = ride.uid ? orders::find( ride ) : nullptr;
-		if ( ride.uid && ( !h.ride || units::side( h.ride ) != sides[s.players[who].side] ) )
+		if ( ride.uid && ( !h.ride || !h.rider || units::side( h.ride ) != sides[s.players[who].side] || !units::close( h.rider, h.ride ) ) )
 		{
 			h.rider = nullptr;
 		}
@@ -445,7 +455,7 @@ namespace
 				note( "%s has other units: not the same game version", s.players[seat].name );
 				return net_drop( link, e.peer );
 			}
-			s.players[seat].peer = e.peer;
+			s.players[seat].peer = e.peer, came[e.peer] = 0;
 			note( "%s is here", s.players[seat].name );
 			send_owners();
 			placement::spot p;
@@ -483,7 +493,7 @@ namespace
 		if ( kind == places && !e.reliable )
 		{
 			uint32_t number = r.get<uint32_t>();
-			if ( deploys && ++packets[who] <= 8 && ( int32_t )( number - places_seen[who] ) > 0 )
+			if ( deploys && ++packets[who] <= 4 && ( int32_t )( number - places_seen[who] ) > 0 )
 			{
 				places_seen[who] = number;
 				units::take_deployment( r, [&]( uint32_t code, float x, float z ) { return owner_of( code ) == who && placement::inside( code & ~31u, x, z ); } );
@@ -517,17 +527,21 @@ namespace
 			return;
 		}
 		orders::order o;
-		if ( kind != give || !get_order( r, o ) )
+		if ( kind != give || !get_order( r, o ) || refused[who] > 200 )
 		{
 			return net_drop( link, e.peer );
 		}
-		const char* wrong = budget[who] < 1 ? "too many orders" : orders::fault( o, sides[s.players[who].side] );
-		wrong             = !wrong && !owns( who, o ) ? "not his units" : wrong;
+		if ( budget[who] < 1 )
+		{
+			++refused[who];
+			return;
+		}
+		budget[who] -= 1; // a wrong order costs the same, for the check is work too
+		const char* wrong = owns( who, o ) ? orders::fault( o, sides[s.players[who].side] ) : "not his units";
 		if ( wrong )
 		{
 			return gt->log( "multiplayer: order %u of player %d refused: %s", o.type, who, wrong );
 		}
-		budget[who] -= 1;
 		if ( orders::carry_out( o ) )
 		{
 			writer w;
@@ -635,6 +649,10 @@ namespace
 				note( "Connected to %s", s.players[0].name );
 				waiting ? say_ready() : ( void )0; // he pressed the key before the connection was there
 			}
+			else if ( e.kind == net_kind::connected )
+			{
+				came[e.peer] = GetTickCount() | 1;
+			}
 			else if ( e.kind == net_kind::message )
 			{
 				s.host ? from_guest( e ) : from_host( e );
@@ -705,10 +723,6 @@ namespace
 		{
 			share_out();
 			net_host( link, s.server, s.password, session::most - 1 );
-			for ( int i = 0; i < std::min( s.end_count, ( int )std::size( s.ends ) ); ++i )
-			{
-				net_expect( link, &s.ends[i], 1 );
-			}
 			note( "Place your units, then start the battle" );
 		}
 		else
@@ -751,6 +765,22 @@ namespace
 
 	void host_frame( unsigned time )
 	{
+		for ( int i = 0; i < net_max_peers; ++i )
+		{
+			if ( came[i] && ( int )( time - came[i] ) > 5000 )
+			{
+				came[i] = 0;
+				net_drop( link, i );
+			}
+		}
+		for ( int i = 1; !running && time - expected > 3000 && i < session::most; ++i )
+		{
+			if ( s.players[i].used && s.players[i].peer < 0 && s.ends[i].ip )
+			{
+				net_expect( link, &s.ends[i], 1 ); // his PC may load longer
+			}
+		}
+		expected = time - expected > 3000 ? time : expected;
 		if ( time - last_places >= 100 )
 		{
 			for ( float& b : budget )

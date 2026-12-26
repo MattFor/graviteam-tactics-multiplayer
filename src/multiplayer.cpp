@@ -3,6 +3,7 @@
 #include "lobby.h"
 #include "orders.h"
 #include "page.h"
+#include "placement.h"
 #include "play.h"
 #include "units.h"
 #include <cstdio>
@@ -25,9 +26,14 @@ namespace
 
 	void command( const char* args, char* reply, size_t size, void* )
 	{
-		char  name[64];
-		float x, z;
-		if ( sscanf( args, "go %63s %f %f", name, &x, &z ) == 3 )
+		char     name[64];
+		float    x, z;
+		unsigned squad;
+		if ( sscanf( args, "spot %x %f %f", &squad, &x, &z ) == 3 )
+		{
+			snprintf( reply, size, "%s", placement::click( squad, x, z ) ? "placed" : "refused" );
+		}
+		else if ( sscanf( args, "go %63s %f %f", name, &x, &z ) == 3 )
 		{
 			void* vehicle = gt->find( "i_techn", name );
 			snprintf( reply, size, "%s", vehicle ? orders::drive( vehicle, x, z ) : "no such vehicle" );

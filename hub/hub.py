@@ -18,6 +18,7 @@ import ipaddress
 import json
 import logging
 import os
+import random
 import re
 import secrets
 import time
@@ -152,7 +153,8 @@ def show(query):
 	asked["protocol"] = int(asked["protocol"])
 	check(asked, "game", "protocol")
 	size, found = 2, []
-	for name, server in servers.items():
+	# in a random order: a player sees only the first ones, and nobody can keep these places
+	for name, server in random.sample(list(servers.items()), len(servers)):
 		fields = server["fields"]
 		if fields["game"] == asked["game"] and fields["protocol"] == asked["protocol"]:
 			line = {"id": name} | {key: fields[key] for key in SHOWN}

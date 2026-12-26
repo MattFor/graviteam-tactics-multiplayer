@@ -11,6 +11,7 @@ namespace units
 
 	uint32_t platoon( uint32_t code );
 	uint32_t side( void* unit );
+	bool     close( void* man, void* vehicle ); // he can get in
 	// A person commands the squads of this side, or the computer does.
 	void commanded( uint32_t side, bool by_person );
 

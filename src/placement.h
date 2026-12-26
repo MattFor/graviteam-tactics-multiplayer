@@ -23,6 +23,8 @@ namespace placement
 	// How this squad stands now, and the same for the squad with this index. False: no such squad.
 	bool now( uint32_t squad, spot& out );
 	bool nth( int index, spot& out );
+	// For tests: what a click on a cell does with this squad.
+	bool click( uint32_t squad, float x, float z );
 	// The squad may stand here.
 	bool inside( uint32_t squad, float x, float z );
 } // namespace placement

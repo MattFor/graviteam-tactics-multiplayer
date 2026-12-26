@@ -132,6 +132,13 @@ bool placement::now( uint32_t code, spot& out )
 	return true;
 }
 
+bool placement::click( uint32_t code, float x, float z )
+{
+	void*               placer   = gt->find( "i_aiplacer", "aiplacer" );
+	alignas( 16 ) float place[4] = { x, gt->ground_height( x, z ), z, 1 };
+	return placer && engine_put && known( code ) && inside( code, x, z ) && on_put( placer, code, place, nullptr );
+}
+
 bool placement::nth( int index, spot& out )
 {
 	return index < ( int )squads.size() && now( squads[( size_t )index].code, out );

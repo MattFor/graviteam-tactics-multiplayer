@@ -44,6 +44,13 @@ uint32_t units::side( void* unit )
 	return at<uint32_t>( unit, unit_side );
 }
 
+bool units::close( void* man, void* vehicle )
+{
+	gtm_soldier_state m;
+	gtm_vehicle_state v;
+	return !gt->soldier_state( man, &m ) && !gt->vehicle_state( vehicle, &v ) && hypotf( m.position[0] - v.position[0], m.position[2] - v.position[2] ) < 30;
+}
+
 void units::commanded( uint32_t wanted, bool by_person )
 {
 	static void* list[4096];

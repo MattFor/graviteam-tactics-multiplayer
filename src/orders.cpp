@@ -139,6 +139,13 @@ const char* orders::fault( const order& o, uint32_t side )
 		{
 			return "unknown unit";
 		}
+		for ( uint32_t k = 0; k < i; ++k )
+		{
+			if ( o.units[k].uid == o.units[i].uid )
+			{
+				return "a unit twice";
+			}
+		}
 		if ( at<uint32_t>( unit, unit_side ) != side )
 		{
 			return "unit of another side";

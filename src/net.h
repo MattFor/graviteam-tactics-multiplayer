@@ -63,7 +63,8 @@ void        net_stun( net* n, const char* server, uint16_t port );
 
 // `id` is the server id from the hub, 16 bytes. No password: null or "".
 bool net_host( net* n, const uint8_t id[16], const char* password, int max_peers );
-void net_expect( net* n, const net_address* endpoints, int count ); // host: a join from the hub. No others get an answer
+// Host: one player may come from here in the next 10 seconds. No others get an answer. The same addresses again: 10 more.
+void net_expect( net* n, const net_address* endpoints, int count );
 bool net_join( net* n, const uint8_t id[16], const char* password, const uint8_t key[32], const net_address* endpoints, int count );
 
 // Once a frame: net_poll, then net_next until it returns false.
@@ -72,9 +73,10 @@ bool net_next( net* n, net_event& e );
 
 // Reliable messages arrive once and in order. Unreliable ones can be lost or late: put a frame number in them.
 // False: no such peer, a wrong size, or too much is waiting for this peer.
-bool net_send( net* n, int peer, bool reliable, const void* data, int size );
-void net_drop( net* n, int peer );
-int  net_ping( net* n, int peer ); // the way there and back in ms
+bool        net_send( net* n, int peer, bool reliable, const void* data, int size );
+void        net_drop( net* n, int peer );
+net_address net_peer( const net* n, int peer ); // where this peer is, ip 0 if he is gone
+int         net_ping( net* n, int peer );       // the way there and back in ms
 
 bool net_parse( const char* text, net_address& address ); // "1.2.3.4:5000", ports from 1024
 void net_print( net_address address, char text[22] );
