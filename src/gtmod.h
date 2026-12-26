@@ -177,6 +177,27 @@ extern "C"
 		GTM_PARTS
 	};
 
+	// Since version 4: all that one player steers himself, for a multiplayer mod.
+	typedef struct gtm_hand
+	{
+		void*             vehicle; // or NULL
+		gtm_vehicle_input drive;
+		int               place, weapon;                  // as in vehicle_use
+		int               fires, fire_place, fire_weapon; // vehicle_fire was called this many times, last with these
+		void*             soldier;                        // or NULL
+		gtm_soldier_input walk;
+		int               throws; // soldier_throw was called this many times, last with this point
+		float             throw_at[3];
+	} gtm_hand;
+
+	// Since version 4: what session returns.
+	enum
+	{
+		GTM_SESSION = 1,
+		GTM_GUEST   = 2, // another PC decides: hits do no damage here
+		GTM_CHEATS  = 4  // the host allows cheats
+	};
+
 	// Since version 3: one line of a page in the options menu.
 	enum
 	{
@@ -429,6 +450,21 @@ extern "C"
 
 		// Since version 4. Many filled rectangles of one colour, each x, y, width, height. Much faster than draw_rect for each.
 		void ( *draw_rects )( const float ( *rects )[4], int count, uint32_t argb );
+
+		// For a multiplayer mod: what the player at this PC steers, and the same for a player elsewhere (1 to 7). Call
+		// hand_set for each new state; it takes and releases the units. NULL releases them. Returns -1 when he cannot
+		// have the unit.
+		void ( *hand_get )( gtm_hand* out );
+		int ( *hand_set )( int player, const gtm_hand* state );
+
+		// GTM_SESSION and the others while a multiplayer battle runs, 0 without one. flags -1 only asks. Without
+		// GTM_CHEATS the functions that protect, refill, repair and load do nothing.
+		int ( *session )( int flags );
+
+		// The damage of a vehicle, or the health of a soldier, as bytes for the same unit on another PC. get returns how
+		// many bytes there are, set 0 when they fit the unit; both return -1 for no unit or too little room.
+		int ( *unit_damage_get )( void* unit, uint8_t* out, int size );
+		int ( *unit_damage_set )( void* unit, const uint8_t* from, int size );
 	} gtm_api;
 
 	// Called once on the game's main thread after the engine has started. Return 0 to stay loaded.

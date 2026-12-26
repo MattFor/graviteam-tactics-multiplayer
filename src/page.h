@@ -29,6 +29,7 @@ namespace page
 		void ( *join )( int server, const char* password );
 		void ( *host )( const settings& s );
 		void ( *ready )();
+		void ( *side )();
 		void ( *begin )();
 		void ( *leave )();
 	};
@@ -40,5 +41,5 @@ namespace page
 	void servers( const char ( *lines )[80], int count );
 	void status( const char* fmt, ... );
 	// Shows the lobby with one line for each player instead of the list. count 0 goes back to the list.
-	void lobby( const char* title, const char ( *lines )[80], int count, bool host );
+	void lobby( const char* title, const char ( *lines )[80], int count, bool host, bool versus );
 } // namespace page

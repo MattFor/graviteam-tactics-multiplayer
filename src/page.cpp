@@ -26,6 +26,7 @@ namespace
 		lobby_title,
 		first_player,
 		ready = first_player + page::most_players,
+		side,
 		begin,
 		leave,
 		rows
@@ -43,7 +44,7 @@ namespace
 	char           server_lines[page::most_servers][80], player_lines[page::most_players][80], title[80], message[80];
 	char           my_name[25] = "Player", my_server[41] = "Graviteam battle", password_in[33], password_out[33];
 	float          mission_value, mode_value, players_value = 2, cheats_value;
-	bool           in_lobby, is_host;
+	bool           in_lobby, is_host, two_sides;
 
 	void find_missions( const char* folder )
 	{
@@ -90,7 +91,7 @@ namespace
 		{
 			bool lobby       = i >= lobby_title;
 			bool shown       = i == about || lobby == in_lobby;
-			shown            = shown && ( i != begin || is_host );
+			shown            = shown && ( i != begin || is_host ) && ( i != ready || !is_host ) && ( i != side || two_sides );
 			options[i].label = shown ? normal[i] : "";
 		}
 	}
@@ -109,6 +110,8 @@ namespace
 				return act.host( page::chosen() );
 			case ready:
 				return act.ready();
+			case side:
+				return act.side();
 			case begin:
 				return act.begin();
 			case leave:
@@ -152,15 +155,16 @@ void page::status( const char* fmt, ... )
 	va_end( args );
 }
 
-void page::lobby( const char* name, const char ( *lines )[80], int count, bool host )
+void page::lobby( const char* name, const char ( *lines )[80], int count, bool host, bool versus )
 {
 	snprintf( title, sizeof title, "%s", name );
 	for ( int i = 0; i < most_players; ++i )
 	{
 		snprintf( player_lines[i], sizeof *player_lines, "%s", i < count ? lines[i] : "" );
 	}
-	in_lobby = count > 0;
-	is_host  = host;
+	in_lobby  = count > 0;
+	is_host   = host;
+	two_sides = versus;
 	layout();
 }
 
@@ -200,6 +204,7 @@ void page::start( const gtm_api* api, const actions& what )
 		set( first_player + i, GTM_HEADING, player_lines[i] );
 	}
 	set( ready, GTM_ACTION, "Ready" );
+	set( side, GTM_ACTION, "Change the side" );
 	set( begin, GTM_ACTION, "Start the battle" );
 	set( leave, GTM_ACTION, "Leave" );
 	layout();

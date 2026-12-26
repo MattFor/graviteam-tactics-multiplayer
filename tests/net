@@ -1,0 +1,11 @@
+#!/bin/sh
+# Builds the network layer for Linux with the sanitizers and tests it over 127.0.0.1. Takes about 90 seconds.
+# Usage: [CXX=PATH] tests/net [SECONDS OF RANDOM BYTES]
+set -eu
+root="$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+"${CXX:-clang++}" -std=c++20 -O1 -g -Wall -Wextra -fno-exceptions -fno-rtti -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -o "$work/net" "$root/tests/net.cpp" -x c++ "$root/third_party/monocypher/monocypher.c"
+"$work/net" "${1:-20}"

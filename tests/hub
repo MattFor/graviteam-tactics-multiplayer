@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Starts the hub on a free port of 127.0.0.1 and tests each rule of docs/design.md. Usage: tests/hub"""
+
+import http.client
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import time
+
+HUB = pathlib.Path(__file__).resolve().parent.parent / "hub"
+# each line on stdin moves the hub's clock on by that number of seconds
+START = """
+import asyncio, sys, threading, time
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import hub
+ahead = 0.0
+def clock():
+	global ahead
+	for line in sys.stdin:
+		ahead += float(line)
+hub.now = lambda: time.monotonic() + ahead
+threading.Thread(target=clock, daemon=True).start()
+asyncio.run(hub.main())
+"""
+failed = 0
+
+
+def check(what, right):
+	global failed  # noqa: PLW0603
+	print("ok  " if right else "FAIL", what)
+	failed += not right
+
+
+class Hub:
+	def __init__(self, **settings):
+		env = {"PATH": os.environ["PATH"], "HUB_PORT": "0", **settings}
+		self.process = subprocess.Popen(
+			[sys.executable, "-c", START, HUB], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+		)
+		self.log = self.process.stdout.readline()
+		self.port = int(self.log.split()[-1])
+
+	def later(self, seconds):
+		self.process.stdin.write(f"{seconds}\n")
+		self.process.stdin.flush()
+		time.sleep(0.1)
+
+	def ask(self, method, path, body=None, address="9.9.9.9", token=None, headers=(), raw=None):
+		"""Returns the status and the answer. ADDRESS None sends no X-Forwarded-For."""
+		connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+		sent = {"X-Forwarded-For": address} if address else {}
+		if body is not None or raw is not None:
+			sent["Content-Type"] = "application/json"
+		if token:
+			sent["Authorization"] = f"Bearer {token}"
+		sent.update(headers)
+		connection.request(method, path, raw if raw is not None else json.dumps(body) if body is not None else None, sent)
+		answer = connection.getresponse()
+		text = answer.read().decode()
+		connection.close()
+		return answer.status, json.loads(text) if answer.headers["Content-Type"] == "application/json" else text
+
+	def stop(self):
+		self.process.kill()
+		return self.log + self.process.communicate()[0]
+
+
+def server(address="9.9.9.9", **other):
+	fields = {"name": "Evening battle", "game": "tunisia", "protocol": 1, "build": "7.90", "mission": "hill_609", "mode": "coop"}
+	fields |= {"players": 1, "max": 4, "locked": False, "key": "ab" * 32, "endpoints": [f"{address}:40000", "192.168.0.5:40000"]}
+	return fields | other
+
+
+def without(name):
+	return {key: value for key, value in server().items() if key != name}
+
+
+hub = Hub(HUB_PROXY="127.0.0.1")
+LIST = "/v1/servers?game=tunisia&protocol=1"
+
+check("health", hub.ask("GET", "/health", address=None) == (200, "ok"))
+check("an empty list", hub.ask("GET", LIST) == (200, []))
+status, made = hub.ask("POST", "/v1/servers", server())
+check("a server opens", status == 200 and set(made) == {"id", "token"} and len(made["id"]) == 32 and len(made["token"]) == 64)
+status, found = hub.ask("GET", LIST, address="8.8.8.8")
+shown = {key: value for key, value in server().items() if key not in ("protocol", "endpoints")}
+check("the list shows it without an address or a token", found == [{"id": made["id"]} | shown])
+check("not to another game", hub.ask("GET", "/v1/servers?game=mius&protocol=1") == (200, []))
+check("not to another protocol", hub.ask("GET", "/v1/servers?game=tunisia&protocol=2") == (200, []))
+
+own, token = f"/v1/servers/{made['id']}", made["token"]
+status, first = hub.ask("POST", own + "/join", {"endpoints": ["8.8.8.8:5000", "10.0.0.7:5000"]}, address="8.8.8.8")
+check("a player elsewhere gets the public address only", status == 200 and first["endpoints"] == ["9.9.9.9:40000"])
+status, second = hub.ask("POST", own + "/join", {"endpoints": ["9.9.9.9:6000", "192.168.0.6:6000"]})
+check("a player behind the same router gets both", second["endpoints"] == ["9.9.9.9:40000", "192.168.0.5:40000"])
+news = {"players": 3, "endpoints": ["9.9.9.9:40001"]}
+status, joins = hub.ask("PUT", own, news, token=token)
+expected = [{"peer": first["peer"], "endpoints": ["8.8.8.8:5000"]}, {"peer": second["peer"], "endpoints": ["9.9.9.9:6000", "192.168.0.6:6000"]}]
+check("the host gets the joins by the same rule", (status, joins) == (200, {"joins": expected}))
+check("each join once", hub.ask("PUT", own, news, token=token) == (200, {"joins": []}))
+check("the list shows the new number of players", hub.ask("GET", LIST)[1][0]["players"] == 3)
+hub.later(11)
+
+for what, sent in {
+	"no token": {},
+	"a wrong token": {"token": "0" * 64},
+	"another scheme": {"headers": {"Authorization": f"Basic {token}"}},
+}.items():
+	check(f"{what}: 401", hub.ask("PUT", own, news, **sent)[0] == 401 and hub.ask("DELETE", own, **sent)[0] == 401)
+check("more players than the server has places: 400", hub.ask("PUT", own, news | {"players": 5}, token=token)[0] == 400)
+check("an update with an extra field: 400", hub.ask("PUT", own, news | {"name": "x"}, token=token)[0] == 400)
+check("an update with a foreign address: 400", hub.ask("PUT", own, news | {"endpoints": ["8.8.8.8:5000"]}, token=token)[0] == 400)
+nowhere = "/v1/servers/" + "0" * 32
+check(
+	"an unknown server: 404", {hub.ask("PUT", nowhere, news, token=token)[0], hub.ask("POST", nowhere + "/join", {"endpoints": ["9.9.9.9:5000"]})[0]} == {404}
+)
+
+turn = 0
+
+
+def refused(what, status=400, why=None, **request):
+	"""Each of these comes from an address of its own, so that no limit hides the reason."""
+	global turn  # noqa: PLW0603
+	turn += 1
+	address = f"7.0.{turn // 250}.{turn % 250 + 1}"
+	body = request.pop("body", None)
+	if type(body) is dict and body.get("endpoints") == server()["endpoints"]:
+		body["endpoints"] = [f"{address}:40000"]
+	if type(request.get("raw")) is str:
+		request["raw"] = request["raw"].replace("6.6.6.6", address)
+	got, said = hub.ask(request.pop("method", "POST"), request.pop("path", "/v1/servers"), body, address=address, **request)
+	right = got == status and (why is None or said == {"error": why})
+	if not right:
+		check(f"{what}: {status}, not {got} {said}", False)
+	return right
+
+
+right = [refused("a right server is accepted", 200, body=server())]
+check("the same request without a fault is accepted", all(right))
+check("a missing field", all(refused(f"no {name}", why="wrong fields", body=without(name)) for name in server()))
+check("an extra field", refused("extra", why="wrong fields", body=server(admin=True)))
+wrong = {
+	"name": ["", " ", "x" * 41, "a\nb", "a\x00", "a\u202eb", "\ud800", 5, None, ["a"]],
+	"game": ["", "steam", "Tunisia", 1, None, ["tunisia"], {}],
+	"protocol": [0, 256, "1", 1.0, True, None],
+	"build": ["", "x" * 33, "a b", "é", 7.9],
+	"mission": ["", "a" * 33, "Hill", "../x", "a\n", "a.b", 1],
+	"mode": ["", "all", 1, None],
+	"players": [0, 5, -1, 1.5, "1", True, 10**400],
+	"max": [1, 9, "4", None, True],
+	"locked": [0, 1, "false", None],
+	"key": ["", "ab" * 31, "ab" * 33, "AB" * 32, "zz" * 32, 5],
+}
+for name, values in wrong.items():
+	check(f"a wrong {name}", all(refused(f"{name} {value!r:.40}", why=f"wrong {name}", body=server(**{name: value})) for value in values))
+
+# {} is the address of the request
+bad = ["8.8.8.8:5000", "{}", "{}:1023", "{}:65536", "{}:0", "{}:05000", "{}:5000 ", " {}:5000", "{}:\uff15000", "[::1]:5000", "host:5000", "1.2.3:5000"]
+bad += ["01.2.3.4:5000", "256.1.1.1:5000", 5000, None]
+special = ["127.0.0.1", "169.254.1.1", "224.0.0.1", "239.1.1.1", "240.0.0.1", "255.255.255.255", "0.0.0.0", "100.64.0.1", "192.0.2.1"]
+bad += [f"{address}:5000" for address in special]
+results = []
+for endpoint in bad:
+	turn += 1
+	address = f"7.1.0.{turn % 250 + 1}"
+	made_up = endpoint.format(address) if type(endpoint) is str else endpoint
+	status = hub.ask("POST", "/v1/servers", server(endpoints=[f"{address}:5000", made_up]), address=address)[0]
+	if status != 400:
+		check(f"endpoint {endpoint}: 400, not {status}", False)
+	results.append(status == 400)
+check("a wrong, special or foreign endpoint, also beside a right one", all(results))
+few = {"none": [], "five": ["9.9.9.9:5000"] * 5, "private ones only": ["192.168.0.5:5000"], "a string": "9.9.9.9:5000", "an object": {}}
+check(
+	"a wrong list of endpoints",
+	all(hub.ask("POST", "/v1/servers", server(endpoints=value), address=f"7.2.0.{i + 1}")[0] == 400 for i, value in enumerate(few.values())),
+)
+check("a request from a special address", all(hub.ask("POST", "/v1/servers", server(address), address=address)[0] == 400 for address in [*special, "10.0.0.1"]))
+check("a request over IPv6", hub.ask("POST", "/v1/servers", server(), address="2606:4700::1111")[0] == 400)
+
+text = json.dumps(server("6.6.6.6"))
+faults = {
+	"no JSON": "{",
+	"nothing": "",
+	"a list": "[]",
+	"a number": "5",
+	"a repeated key": text[:-1] + ', "game": "tunisia"}',
+	"more after the object": text + "{}",
+	"NaN": text.replace('"players": 1', '"players": NaN'),
+	"deep nesting": "[" * 4000,
+	"wrong UTF-8": b'{"name": "\xff"}',
+}
+check("the right body as text is accepted", refused("text", 200, raw=text))
+check("a body that is not one right object", all(refused(what, raw=raw) for what, raw in faults.items()))
+check("a body over 4 KB", refused("large", 413, raw=" " * 4097) and refused("4 KB", 400, raw=" " * 4096))
+check("another type of body", refused("type", 415, body=server(), headers={"Content-Type": "text/plain"}))
+check("chunks", refused("chunks", 411, body=server(), headers={"Transfer-Encoding": "chunked"}))
+for method, path, status in [
+	("GET", "/", 404), ("GET", "/v1/servers/", 404), ("GET", nowhere + "/x", 404), ("GET", "/v1/servers/" + "A" * 32, 404), ("GET", own, 405), ("PATCH", own, 405),
+	("GET", own + "/join", 405), ("PUT", "/v1/servers", 405), ("DELETE", "/v1/servers", 405), ("POST", own, 405), ("POST", "/v1/servers?a=1", 400),
+	("GET", "/v1/servers", 400), ("GET", "/v1/servers?game=tunisia", 400), ("GET", LIST + "&x=1", 400), ("GET", LIST + "&protocol=1", 400),
+	("GET", "/v1/servers?game=x&protocol=1", 400), ("GET", "/v1/servers?game=tunisia&protocol=0", 400), ("GET", "/v1/servers?game=tunisia&protocol=%D9%A1", 400),
+]:  # fmt: skip
+	if not refused(f"{method} {path}", status, method=method, path=path):
+		break
+else:
+	check("a wrong page, method or query", True)
+
+
+def bare(data, wait=8.0):
+	with socket.create_connection(("127.0.0.1", hub.port), timeout=wait) as link:
+		link.sendall(data)
+		try:
+			return link.recv(4096)
+		except TimeoutError:
+			return None
+		except ConnectionResetError:
+			return b""
+
+
+check("a request that is not HTTP", bare(b"hello\r\n\r\n").startswith(b"HTTP/1.1 400") and bare(b"\xff\x00 / HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.1 400"))
+check("a head over 8 KB", bare(b"GET /v1/servers HTTP/1.1\r\nA: " + b"a" * 9000 + b"\r\n\r\n").startswith(b"HTTP/1.1 431"))
+check(
+	"two lengths",
+	bare(b"POST /v1/servers HTTP/1.1\r\nX-Forwarded-For: 6.0.0.1\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\n{} ").startswith(b"HTTP/1.1 411"),
+)
+began = time.monotonic()
+check("a slow head ends after 5 seconds", bare(b"GET / HTTP/1.1\r\n") == b"" and 4 < time.monotonic() - began < 7)
+began = time.monotonic()
+slow = b"POST /v1/servers HTTP/1.1\r\nX-Forwarded-For: 6.0.0.2\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"
+check("a slow body also", bare(slow) == b"" and 4 < time.monotonic() - began < 7)
+many = [socket.create_connection(("127.0.0.1", hub.port), timeout=2) for _ in range(140)]
+time.sleep(0.3)
+closed = 0
+for link in many:
+	link.settimeout(0.01)
+	try:
+		closed += link.recv(1) == b""
+	except TimeoutError:
+		pass
+	except ConnectionResetError:
+		closed += 1
+check("at most 128 connections", closed == 12)
+for link in many:
+	link.close()
+time.sleep(0.2)
+check("the hub answers again", hub.ask("GET", "/health", address=None) == (200, "ok"))
+
+# the client's address
+hub.later(61)
+check("silent servers go away after 60 seconds", hub.ask("GET", LIST) == (200, []) and hub.ask("PUT", own, news, token=token)[0] == 404)
+check("the last entry of X-Forwarded-For counts", hub.ask("POST", "/v1/servers", server("5.5.5.5"), address="1.1.1.1, 5.5.5.5")[0] == 200)
+check("not the first", hub.ask("POST", "/v1/servers", server("1.1.1.1"), address="1.1.1.1, 5.5.5.5")[0] == 400)
+check("a proxy that names nobody or nonsense: 400", hub.ask("GET", LIST, address=None)[0] == 400 and hub.ask("GET", LIST, address="1.1.1.1, x")[0] == 400)
+
+# limits
+hub.later(61)
+made = [hub.ask("POST", "/v1/servers", server())[1] for _ in range(2)]
+check("a third server of one address: 429", hub.ask("POST", "/v1/servers", server())[0] == 429)
+own, token = f"/v1/servers/{made[0]['id']}", made[0]["token"]
+check("the host ends an entry", hub.ask("DELETE", own, token=token) == (200, {}) and len(hub.ask("GET", LIST)[1]) == 1)
+check("and can open another", hub.ask("POST", "/v1/servers", server())[0] == 200)
+own, token = f"/v1/servers/{made[1]['id']}", made[1]["token"]
+hub.later(40)
+check("an update keeps the entry", hub.ask("PUT", own, news, token=token)[0] == 200)
+hub.later(40)
+check("for 60 seconds more", [line["id"] for line in hub.ask("GET", LIST)[1]] == [made[1]["id"]])
+hub.ask("PUT", own, news, token=token)
+hub.later(11)
+got = [hub.ask("GET", LIST)[0] for _ in range(31)]
+check("the 31st request in 10 seconds: 429", got == [200] * 30 + [429])
+check("another address is free", hub.ask("GET", LIST, address="8.8.8.8")[0] == 200)
+got = [hub.ask("GET", LIST, address=f"2606:4700::{i + 1:x}")[0] for i in range(31)]
+check("one IPv6 network counts as one address", got[-1] == 429)
+hub.later(11)
+hub.ask("PUT", own, news, token=token)
+got = [hub.ask("POST", own + "/join", {"endpoints": ["8.8.8.8:5000"]}, address="8.8.8.8")[0] for _ in range(11)]
+check("the 11th join in a minute: 429", got == [200] * 10 + [429])
+got = [hub.ask("POST", own + "/join", {"endpoints": ["8.8.4.4:5000"]}, address="8.8.4.4")[0] for _ in range(7)]
+check("at most 16 joins wait", got == [200] * 6 + [429] and len(hub.ask("PUT", own, news, token=token)[1]["joins"]) == 16)
+
+hub.later(61)
+long = {"name": "\U0001f600" * 40, "build": "b" * 32, "mission": "m" * 32, "mode": "versus"}
+got = [hub.ask("POST", "/v1/servers", server(f"4.0.0.{i // 2 + 1}", **long), address=f"4.0.0.{i // 2 + 1}")[0] for i in range(201)]
+check("the 201st server: 429", got == [200] * 200 + [429])
+connection = http.client.HTTPConnection("127.0.0.1", hub.port, timeout=10)
+connection.request("GET", LIST, headers={"X-Forwarded-For": "8.8.8.8"})
+size = len(text := connection.getresponse().read())
+check(f"a long list ends before 64 KB ({len(json.loads(text))} servers, {size} bytes)", 60_000 < size <= 65_536)
+
+log = hub.stop()
+check("the log has one line, without an address, a token or a name", log.count("\n") == 1 and log.startswith("the hub listens on port "))
+
+hub = Hub()
+check("a stranger cannot name a client", hub.ask("POST", "/v1/servers", server())[0] == 400)
+hub.stop()
+
+hub = Hub(HUB_PROXY="127.0.0.0/8", HUB_LAN="192.168.7.0/24")
+status, made = hub.ask("POST", "/v1/servers", server(), address="192.168.7.20")
+check("a host in the hub's own network", status == 200)
+status, joined = hub.ask("POST", f"/v1/servers/{made['id']}/join", {"endpoints": ["9.9.9.9:5000"]}, address="192.168.7.21")
+check("shares its private address with its neighbours", len(joined["endpoints"]) == 2)
+status, joined = hub.ask("POST", f"/v1/servers/{made['id']}/join", {"endpoints": ["8.8.8.8:5000"]}, address="8.8.8.8")
+check("and not with others", joined["endpoints"] == ["9.9.9.9:40000"])
+check("another private network is refused", hub.ask("POST", "/v1/servers", server(), address="192.168.8.20")[0] == 400)
+hub.stop()
+
+sys.exit(failed > 0)

@@ -1,8 +1,10 @@
 #include "units.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <windows.h>
 
 namespace
 {
@@ -10,7 +12,15 @@ namespace
 	const size_t human_health  = 0x7f8;
 	const size_t human_wound   = 0xe5130; // adv_physic: void( human, int kind, float severity, hit*, int )
 
+	const size_t   unit_side          = 0x820;
+	const size_t   unit_speed         = 0x1e0;                 // float[8]: along the axes, and around them
+	const size_t   techn_roll_speed   = 0x3840;                // float m/s
+	const size_t   divisions_vt_squad = 0x58;                  // squad*( divisions, u32 code )
+	const size_t   squad_commander    = 0x38c;                 // four letters
+	const uint32_t person = 0x52455355, computer = 0x4d454e45; // "USER", "ENEM"
+
 	const gtm_api* gt;
+	int            corrected; // for the test
 
 	template <class T>
 	T& at( void* object, size_t offset )
@@ -24,11 +34,239 @@ void units::start( const gtm_api* api )
 	gt = api;
 }
 
+uint32_t units::platoon( uint32_t code )
+{
+	return code >> 8 & 0xfffff;
+}
+
+uint32_t units::side( void* unit )
+{
+	return at<uint32_t>( unit, unit_side );
+}
+
+void units::commanded( uint32_t wanted, bool by_person )
+{
+	static void* list[4096];
+	void*        divisions = gt->find( "i_divisions", "divisions" );
+	int          changed   = 0;
+	for ( const char* kind : { "i_techn", "i_human" } )
+	{
+		int found = divisions ? std::min( gt->units( kind, list, 4096 ), 4096 ) : 0;
+		for ( int i = 0; i < found; ++i )
+		{
+			if ( side( list[i] ) != wanted )
+			{
+				continue;
+			}
+			uint32_t code  = orders::name_of( list[i] ).code & ~31u;
+			void*    squad = at<void* ( * )( void*, uint32_t )>( at<void*>( divisions, 0 ), divisions_vt_squad )( divisions, code );
+			if ( squad && ( at<uint32_t>( squad, squad_commander ) == person || at<uint32_t>( squad, squad_commander ) == computer ) )
+			{
+				changed += at<uint32_t>( squad, squad_commander ) != ( by_person ? person : computer );
+				at<uint32_t>( squad, squad_commander ) = by_person ? person : computer;
+			}
+		}
+	}
+	gt->log( "multiplayer: %d squads change their commander", changed );
+}
+
 void units::place( void* unit, const float position[3], float yaw )
 {
 	alignas( 16 ) float point[4] = { position[0], position[1], position[2], 1 };
-	auto                fn       = at<void ( * )( void*, float*, float, char, char, char, char )>( at<void*>( unit, 0 ), unit_vt_place );
+	float               speed[8], roll = 0;
+	bool                car = gt->vehicle_kind( unit ) >= 0;
+	memcpy( speed, &at<float>( unit, unit_speed ), sizeof speed );
+	roll    = car ? at<float>( unit, techn_roll_speed ) : 0;
+	auto fn = at<void ( * )( void*, float*, float, char, char, char, char )>( at<void*>( unit, 0 ), unit_vt_place );
 	fn( unit, point, yaw, 1, 1, 0, 1 );
+	// the engine stops a unit that it puts somewhere: a small correction must not
+	memcpy( &at<float>( unit, unit_speed ), speed, sizeof speed );
+	if ( car )
+	{
+		at<float>( unit, techn_roll_speed ) = roll;
+	}
+	gtm_place seat;
+	for ( int i = 0; gt->vehicle_kind( unit ) == GTM_GUN && !gt->vehicle_place( unit, i, &seat ); ++i )
+	{
+		if ( seat.soldier ) // the engine moves the crew of a vehicle with it, but not that of a gun
+		{
+			place( seat.soldier, position, yaw );
+		}
+	}
+}
+
+// One unit takes 18 bytes: number, half of the code, what it is, x, z, yaw, health, the vehicle he sits in, his place.
+bool units::put_places( writer& w, int size )
+{
+	static void* list[4096];
+	static int   next;
+	int          cars = std::min( gt->units( "i_techn", list, 4096 ), 4096 );
+	int          all  = cars + std::min( gt->units( "i_human", list + cars, 4096 - cars ), 4096 - cars );
+	next              = next < all ? next : 0;
+	for ( ; next < all && w.size() + 18 <= size; ++next )
+	{
+		void*             unit = list[next];
+		orders::unit      me   = orders::name_of( unit );
+		gtm_vehicle_state car;
+		gtm_soldier_state man;
+		uint8_t           what = 0, health = 0, seat = 0;
+		uint16_t          inside = 0;
+		float             x, z, yaw;
+		if ( next < cars && !gt->vehicle_state( unit, &car ) )
+		{
+			what = 1 | ( car.alive ? 2 : 0 ) | ( gt->vehicle_kind( unit ) >= GTM_PLANE ? 8 : 0 );
+			x = car.position[0], z = car.position[2], yaw = atan2f( car.forward[0], car.forward[2] );
+		}
+		else if ( next >= cars && !gt->soldier_state( unit, &man ) )
+		{
+			what = ( man.alive ? 2 : 0 ) | ( man.on_foot ? 4 : 0 );
+			x = man.position[0], z = man.position[2], yaw = man.yaw;
+			gt->unit_damage_get( unit, &health, 1 );
+			void* vehicle = man.on_foot ? nullptr : gt->vehicle_of( unit );
+			inside        = vehicle ? ( uint16_t )orders::name_of( vehicle ).uid : ( uint16_t )0;
+			seat          = vehicle ? ( uint8_t )gt->vehicle_seat( unit ) : ( uint8_t )0;
+		}
+		else
+		{
+			continue;
+		}
+		w.put( ( uint16_t )me.uid ).put( ( uint16_t )me.code ).put( what ).put( x ).put( z ).put( ( int16_t )( remainderf( yaw, 6.2831853f ) * 10000 ) );
+		w.put( health ).put( inside ).put( seat );
+	}
+	return next < all;
+}
+
+int units::next_damage( orders::unit& u, uint8_t* out, int size )
+{
+	static void*    list[4096];
+	static uint32_t known[65536]; // by the number of the unit
+	int             cars = std::min( gt->units( "i_techn", list, 4096 ), 4096 );
+	for ( int i = 0; i < cars; ++i )
+	{
+		int bytes = gt->unit_damage_get( list[i], out, size );
+		if ( bytes <= 0 )
+		{
+			continue;
+		}
+		uint32_t sum = 2166136261u;
+		bool     any = false;
+		for ( int k = 0; k < bytes; ++k )
+		{
+			sum = ( sum ^ out[k] ) * 16777619u;
+			any |= out[k] != 0;
+		}
+		u             = orders::name_of( list[i] );
+		uint32_t& old = known[u.uid & 0xffff];
+		if ( old != sum && ( any || old ) )
+		{
+			old = sum;
+			return bytes;
+		}
+	}
+	return 0;
+}
+
+void units::take_places( reader& r )
+{
+	static void*    list[4096];
+	static void*    by_number[65536];
+	static unsigned again[65536]; // when a man may be sent to his vehicle the next time
+	memset( by_number, 0, sizeof by_number );
+	unsigned time = GetTickCount();
+	for ( const char* kind : { "i_techn", "i_human" } )
+	{
+		int found = std::min( gt->units( kind, list, 4096 ), 4096 );
+		for ( int i = 0; i < found; ++i )
+		{
+			by_number[orders::name_of( list[i] ).uid & 0xffff] = list[i];
+		}
+	}
+	while ( r.good() && !r.done() )
+	{
+		uint16_t uid = r.get<uint16_t>(), code = r.get<uint16_t>();
+		uint8_t  what = r.get<uint8_t>();
+		float    x = r.number(), z = r.number(), yaw = ( float )r.get<int16_t>() / 10000;
+		uint8_t  health = r.get<uint8_t>();
+		uint16_t inside = r.get<uint16_t>();
+		uint8_t  seat   = r.get<uint8_t>();
+		void*    unit   = by_number[uid];
+		if ( !r.good() || !unit || ( uint16_t )orders::name_of( unit ).code != code )
+		{
+			continue;
+		}
+		gtm_vehicle_state car;
+		gtm_soldier_state man;
+		if ( what & 1 )
+		{
+			if ( what & 8 || gt->vehicle_state( unit, &car ) )
+			{
+				continue;
+			}
+			float to[3]  = { x, car.position[1], z };
+			float off    = hypotf( x - car.position[0], z - car.position[2] );
+			float turned = fabsf( remainderf( yaw - atan2f( car.forward[0], car.forward[2] ), 6.2831853f ) );
+			float free   = 1.5f + fabsf( car.speed ) * 0.3f + ( gt->vehicle_taken() == unit ? 3.0f : 0.0f );
+			if ( off > free || turned > 0.35f )
+			{
+				place( unit, to, yaw );
+				++corrected;
+			}
+			continue;
+		}
+		if ( gt->soldier_state( unit, &man ) || !man.alive )
+		{
+			continue;
+		}
+		health = what & 2 ? std::max( health, ( uint8_t )1 ) : ( uint8_t )0;
+		gt->unit_damage_set( unit, &health, 1 );
+		if ( !health )
+		{
+			continue;
+		}
+		bool  foot = what & 4;
+		float free = gt->soldier_taken() == unit || !foot ? 5.0f : 2.5f; // who still climbs in counts as seated: the engine seats him
+		if ( foot == ( man.on_foot != 0 ) && hypotf( x - man.position[0], z - man.position[2] ) > free )
+		{
+			float to[3] = { x, man.position[1], z };
+			place( unit, to, yaw );
+			++corrected;
+		}
+		else if ( foot != ( man.on_foot != 0 ) && ( int )( time - again[uid] ) > 0 )
+		{
+			again[uid]    = time + 4000;
+			void* vehicle = inside ? by_number[inside] : nullptr;
+			foot ? ( void )gt->soldier_dismount( unit ) : vehicle && gt->vehicle_kind( vehicle ) >= 0 ? ( void )gt->soldier_mount( unit, vehicle, seat )
+			                                                                                          : ( void )0;
+		}
+	}
+}
+
+void units::put_hand( writer& w, const gtm_hand& h )
+{
+	const gtm_vehicle_input& d = h.drive;
+	w.put( d.throttle ).put( d.steer ).put( d.brake ).put( ( uint8_t )d.aim ).put( ( uint8_t )( ( d.fire ? 1 : 0 ) | ( d.fire_secondary ? 2 : 0 ) ) ).put( ( uint8_t )d.shell );
+	w.put( ( uint8_t )h.place ).put( ( uint8_t )h.weapon ).put( ( uint8_t )h.fires ).put( ( uint8_t )h.fire_place ).put( ( uint8_t )h.fire_weapon );
+	w.put( ( uint8_t )h.walk.run ).put( ( uint8_t )h.walk.prone ).put( ( uint8_t )h.walk.aim ).put( ( uint8_t )h.walk.fire ).put( ( uint8_t )h.throws );
+	for ( int i = 0; i < 3; ++i )
+	{
+		w.put( d.target[i] ).put( h.walk.move[i] ).put( h.walk.target[i] ).put( h.throw_at[i] );
+	}
+}
+
+void units::get_hand( reader& r, gtm_hand& h )
+{
+	auto               part = [&]() { return std::clamp( r.number(), -1.0f, 1.0f ); };
+	gtm_vehicle_input& d    = h.drive;
+	d.throttle = part(), d.steer = part(), d.brake = part();
+	d.aim        = r.get<uint8_t>() & 3;
+	uint8_t fire = r.get<uint8_t>();
+	d.fire = fire & 1, d.fire_secondary = fire >> 1 & 1, d.shell = r.get<uint8_t>();
+	h.place = r.get<uint8_t>(), h.weapon = r.get<uint8_t>(), h.fires = r.get<uint8_t>(), h.fire_place = r.get<uint8_t>(), h.fire_weapon = r.get<uint8_t>();
+	h.walk.run = r.get<uint8_t>() & 1, h.walk.prone = r.get<uint8_t>() & 1, h.walk.aim = r.get<uint8_t>() & 1, h.walk.fire = r.get<uint8_t>() & 1, h.throws = r.get<uint8_t>();
+	for ( int i = 0; i < 3; ++i )
+	{
+		d.target[i] = r.number(), h.walk.move[i] = part(), h.walk.target[i] = r.number(), h.throw_at[i] = r.number();
+	}
 }
 
 void units::test( const char* args, char* reply, size_t size )
@@ -84,49 +322,35 @@ void units::test( const char* args, char* reply, size_t size )
 	snprintf( reply, size, "pos %.2f %.2f %.2f yaw %.3f speed %.2f alive %d", ( double )v.position[0], ( double )v.position[1], ( double )v.position[2], ( double )atan2f( v.forward[0], v.forward[2] ), ( double )v.speed, v.alive );
 }
 
-void units::moved( char* reply, size_t size )
+void units::list( const char* file, char* reply, size_t size )
 {
 	static void* list[4096];
-	static float before[4096][3];
-	struct
-	{
-		uint32_t side;
-		int      units, alive, moved;
-	} sides[4] = {};
-	int count  = 0;
+	int          count = 0;
+	FILE*        out   = fopen( file, "w" );
 	for ( const char* kind : { "i_techn", "i_human" } )
 	{
-		int found = gt->units( kind, list, 4096 );
-		for ( int i = 0; i < found && count < 4096; ++i, ++count )
+		int found = out ? std::min( gt->units( kind, list, 4096 ), 4096 ) : 0;
+		for ( int i = 0; i < found; ++i, ++count )
 		{
 			gtm_soldier_state man;
 			gtm_vehicle_state car;
-			bool              foot = !gt->soldier_state( list[i], &man );
-			if ( !foot && gt->vehicle_state( list[i], &car ) )
+			uint8_t           bytes[1024];
+			uint32_t          side_now = side( list[i] ), sum = 0;
+			int               used = gt->unit_damage_get( list[i], bytes, sizeof bytes );
+			for ( int k = 0; k < used; ++k )
 			{
-				continue;
+				sum = sum * 31 + bytes[k];
 			}
-			const float* now  = foot ? man.position : car.position;
-			uint32_t     side = at<uint32_t>( list[i], 0x820 );
-			for ( auto& s : sides )
+			if ( !gt->soldier_state( list[i], &man ) )
 			{
-				if ( s.side == side || !s.units )
-				{
-					s.side = side, ++s.units;
-					s.alive += foot ? man.alive : car.alive;
-					s.moved += hypotf( now[0] - before[count][0], now[2] - before[count][2] ) > 1;
-					break;
-				}
+				fprintf( out, "%s %.4s man %.2f %.2f alive %d foot %d health %.2f\n", gt->unit_name( list[i] ), ( char* )&side_now, ( double )man.position[0], ( double )man.position[2], man.alive, man.on_foot, ( double )man.health );
 			}
-			memcpy( before[count], now, sizeof before[count] );
+			else if ( !gt->vehicle_state( list[i], &car ) )
+			{
+				fprintf( out, "%s %.4s car %.2f %.2f alive %d bytes %d sum %u shots %d\n", gt->unit_name( list[i] ), ( char* )&side_now, ( double )car.position[0], ( double )car.position[2], car.alive, used, sum, car.shots );
+			}
 		}
 	}
-	size_t used = 0;
-	for ( auto& s : sides )
-	{
-		if ( s.units && used < size )
-		{
-			used += ( size_t )snprintf( reply + used, size - used, "side %.4s: %d units, %d alive, %d moved; ", ( char* )&s.side, s.units, s.alive, s.moved );
-		}
-	}
+	out ? ( void )fclose( out ) : ( void )0;
+	snprintf( reply, size, "%d units, corrected %d", count, corrected );
 }

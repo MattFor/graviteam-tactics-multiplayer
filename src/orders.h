@@ -24,15 +24,18 @@ namespace orders
 		unit     units[max_units];
 	};
 
-	// Called for each order that a player or the computer's commander gives. side: of the units.
-	// True: the engine does not carry it out now.
-	using given_fn = bool ( * )( const order&, uint32_t side );
+	// Called for each order that a player or the computer gives. True: the engine does not carry it out now.
+	using given_fn = bool ( * )( const order&, bool by_player );
 
-	bool start( const gtm_api* api, given_fn given );
+	bool  start( const gtm_api* api, given_fn given );
+	unit  name_of( void* object );
+	void* find( const unit& wanted ); // a man or a vehicle, or nullptr
 	// Why the order must not go to the engine, or nullptr. side: every unit must belong to it.
 	const char* fault( const order& o, uint32_t side );
 	// A number for all units with their sides. The same on two PCs: they can play together.
 	uint32_t fingerprint( int* count );
+	// For tests: the player orders a vehicle and its crew to a point. Returns what came of it.
+	const char* drive( void* vehicle, float x, float z );
 	// Gives a checked order to the engine. False when the engine refused it.
 	bool carry_out( const order& o );
 } // namespace orders

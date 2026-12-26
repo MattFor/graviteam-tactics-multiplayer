@@ -30,6 +30,7 @@ namespace
 	const gtm_api*   gt;
 	orders::given_fn given;
 	order_fn         original;
+	int              depth; // an order can give others: they are part of it
 
 	template <class T>
 	T& at( void* object, size_t offset )
@@ -37,51 +38,61 @@ namespace
 		return *( T* )( ( char* )object + offset );
 	}
 
-	orders::unit name_of( void* object )
+	bool from_interface( void* code )
 	{
-		return { at<uint32_t>( object, object_uid ), at<uint32_t ( * )( void* )>( at<void*>( object, 0 ), object_vt_code )( object ) };
-	}
-
-	// Looks among the men and vehicles only, so a number from another PC never leads to another kind of object.
-	void* find( const orders::unit& wanted )
-	{
-		static void* list[4096];
-		for ( const char* kind : { "i_techn", "i_human" } )
-		{
-			int count = gt->units( kind, list, ( int )std::size( list ) );
-			for ( int i = 0; i < count && i < ( int )std::size( list ); ++i )
-			{
-				if ( at<uint32_t>( list[i], object_uid ) == wanted.uid )
-				{
-					return name_of( list[i] ).code == wanted.code ? list[i] : nullptr;
-				}
-			}
-		}
-		return nullptr;
+		HMODULE library = nullptr;
+		GetModuleHandleExA( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, ( const char* )code, &library );
+		return library && library == GetModuleHandleA( "adv_interf.codelib" );
 	}
 
 	int on_order( void* formation, engine_order* what, engine_list* who, uint32_t* extra, char queued, int last )
 	{
 		orders::order o = {};
-		if ( who->count && who->count <= orders::max_units )
+		if ( !depth && who->count && who->count <= orders::max_units )
 		{
 			o.type = what->type, o.queued = queued != 0, o.has_extra = extra != nullptr, o.count = who->count;
 			memcpy( o.place, what->place, sizeof o.place );
 			memcpy( o.direction, what->direction, sizeof o.direction );
 			extra ? ( void )memcpy( o.extra, extra, sizeof o.extra ) : ( void )0;
-			o.target = what->target ? name_of( what->target ) : orders::unit{};
+			o.target = what->target ? orders::name_of( what->target ) : orders::unit{};
 			for ( uint32_t i = 0; i < o.count; ++i )
 			{
-				o.units[i] = name_of( who->units[i] );
+				o.units[i] = orders::name_of( who->units[i] );
 			}
-			if ( given( o, at<uint32_t>( who->units[0], unit_side ) ) )
+			if ( given( o, from_interface( __builtin_return_address( 0 ) ) ) )
 			{
 				return -1;
 			}
 		}
-		return original( formation, what, who, extra, queued, last );
+		++depth;
+		int result = original( formation, what, who, extra, queued, last );
+		--depth;
+		return result;
 	}
 } // namespace
+
+orders::unit orders::name_of( void* object )
+{
+	return { at<uint32_t>( object, object_uid ), at<uint32_t ( * )( void* )>( at<void*>( object, 0 ), object_vt_code )( object ) };
+}
+
+// Looks among the men and vehicles only, so a number from another PC never leads to another kind of object.
+void* orders::find( const orders::unit& wanted )
+{
+	static void* list[4096];
+	for ( const char* kind : { "i_techn", "i_human" } )
+	{
+		int count = gt->units( kind, list, ( int )std::size( list ) );
+		for ( int i = 0; i < count && i < ( int )std::size( list ); ++i )
+		{
+			if ( at<uint32_t>( list[i], object_uid ) == wanted.uid )
+			{
+				return name_of( list[i] ).code == wanted.code ? list[i] : nullptr;
+			}
+		}
+	}
+	return nullptr;
+}
 
 bool orders::start( const gtm_api* api, given_fn fn )
 {
@@ -160,7 +171,10 @@ bool orders::carry_out( const order& o )
 	engine_list who = { units, o.count, o.count };
 	uint32_t    extra[5];
 	memcpy( extra, o.extra, sizeof extra );
-	return original( at<void*>( intereff, intereff_formation ), &what, &who, o.has_extra ? extra : nullptr, ( char )o.queued, -1 ) != -1;
+	++depth;
+	int result = original( at<void*>( intereff, intereff_formation ), &what, &who, o.has_extra ? extra : nullptr, ( char )o.queued, -1 );
+	--depth;
+	return result != -1;
 }
 
 uint32_t orders::fingerprint( int* count )
@@ -181,4 +195,25 @@ uint32_t orders::fingerprint( int* count )
 		}
 	}
 	return sum;
+}
+
+const char* orders::drive( void* vehicle, float x, float z )
+{
+	order     o = {};
+	gtm_place seat;
+	o.count    = 1;
+	o.units[0] = name_of( vehicle );
+	o.place[0] = x, o.place[2] = z, o.place[3] = 1, o.direction[2] = 1;
+	for ( int i = 0; !gt->vehicle_place( vehicle, i, &seat ) && o.count < max_units; ++i )
+	{
+		if ( seat.soldier )
+		{
+			o.units[o.count++] = name_of( seat.soldier );
+		}
+	}
+	start( gt, given );
+	const char* wrong = fault( o, at<uint32_t>( vehicle, unit_side ) );
+	return wrong ? wrong : given && given( o, true ) ? "sent"
+	             : carry_out( o )                    ? "carried out"
+	                                                 : "refused by the engine";
 }

@@ -297,15 +297,15 @@ namespace
 	{
 		if ( counter >= p.top )
 		{
-			for ( uint64_t i = p.top, left = std::min<uint64_t>( counter - p.top + 1, replays ); left; ++i, --left )
-			{
-				p.seen[i % replays / 64] &= ~( 1ull << i % 64 );
-			}
 			if ( counter - p.top >= replays )
 			{
 				memset( p.seen, 0, sizeof p.seen );
+				p.top = counter;
 			}
-			p.top = counter + 1;
+			for ( ; p.top <= counter; ++p.top )
+			{
+				p.seen[p.top % replays / 64] &= ~( 1ull << p.top % 64 );
+			}
 		}
 		p.seen[counter % replays / 64] |= 1ull << counter % 64;
 	}
@@ -534,6 +534,7 @@ namespace
 			}
 			case datagram:
 			{
+				good = good && size > 0;
 				if ( good && !first ) // the game must hear of the connection before
 				{
 					e.kind    = net_kind::message;
@@ -1063,7 +1064,7 @@ namespace
 	}
 } // namespace
 
-net* net_open( uint16_t port )
+net* net_open( uint16_t port, const uint8_t* secret )
 {
 	handle s = open_socket();
 	if ( s == no_socket )
@@ -1091,7 +1092,7 @@ net* net_open( uint16_t port )
 	}
 	n->socket = s;
 	n->polled = clock_ms();
-	random_bytes( n->secret, sizeof n->secret );
+	secret ? ( void )memcpy( n->secret, secret, sizeof n->secret ) : ( void )random_bytes( n->secret, sizeof n->secret );
 	crypto_x25519_public_key( n->key, n->secret );
 	n->keeper = std::thread( keep_alive, n );
 	return n;

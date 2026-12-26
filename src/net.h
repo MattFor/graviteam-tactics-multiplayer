@@ -53,8 +53,9 @@ struct net_event
 
 struct net;
 
-net* net_open( uint16_t port = 0 ); // port 0: a free one. Null: no socket
-void net_close( net* n );           // says goodbye to all peers
+// port 0: a free one. secret: the 32 bytes of the host's key, null for a new one. Never use one secret twice. Null: no socket
+net* net_open( uint16_t port = 0, const uint8_t* secret = nullptr );
+void net_close( net* n ); // says goodbye to all peers
 
 void        net_key( const net* n, uint8_t key[32] ); // the public key for the list, new for each net_open
 net_address net_local( const net* n );                // the address in the home network, ip 0 if it has none

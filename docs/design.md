@@ -51,32 +51,61 @@ log or a disk.
 | Request                             | Body or answer                                                                 |
 |-------------------------------------|--------------------------------------------------------------------------------|
 | `GET /v1/servers?game=&protocol=`   | `[{id, name, game, build, mission, mode, players, max, locked, key}]`          |
-| `POST /v1/servers`                  | The fields above without `id`, and `endpoints`. Answer: `{id, token}`          |
+| `POST /v1/servers`                  | The fields above without `id`, `protocol`, `endpoints`. Answer: `{id, token}`  |
 | `PUT /v1/servers/ID` with the token | `{players, endpoints}`. Answer: `{joins: [{peer, endpoints}]}`, each join once |
 | `DELETE /v1/servers/ID` with token  | Ends the entry                                                                 |
-| `POST /v1/servers/ID/join`          | `{endpoints}`. Answer: `{peer, endpoints}` of the host                         |
+| `POST /v1/servers/ID/join`          | `{endpoints}`. Answer: `{peer, endpoints}`, the endpoints of the host          |
 
 - `token`: 32 random bytes in hex, sent as `Authorization: Bearer`. The hub keeps only its SHA-256.
 - An entry without a `PUT` for 60 seconds goes away. The host sends one each 3 seconds in the lobby.
-- `endpoints`: 1 to 4 strings `IP:PORT`. The hub refuses ports under 1024. It refuses private, loopback, link-local,
-  multicast and reserved addresses, except private ones when both players have the same public address.
-- One of the endpoints must have the public address that the request came from. So nobody can point players at a victim.
-- `name`: 1 to 40 printable characters. `mission`: `[a-z0-9_]{1,32}`. `game`: `tunisia` or `mius`.
-- Limits for each address: 2 servers, 30 requests in 10 seconds, 10 joins in a minute. At most 200 servers.
+- `endpoints`: 1 to 4 strings `IP:PORT`, IPv4 only. The hub refuses ports under 1024, and loopback, link-local,
+  multicast and reserved addresses. It gives a private address only to a player with the same public address.
+- One endpoint or more must be public, and all public ones must have the address that the request came from. So nobody
+  can point players at a victim. The hub's name has an A record only: a request over IPv6 shows no IPv4 address.
+- `id`: 16 random bytes in hex. `peer`: 8. `key`: 32 bytes in hex, small letters.
+- `name`: 1 to 40 printable characters. `mission`: `[a-z0-9_]{1,32}`. `build`: `[A-Za-z0-9._-]{1,32}`.
+  `game`: `tunisia` or `mius`. `mode`: `coop` or `versus`. `max`: 2 to 8. `players`: 1 to `max`.
+- A body has `Content-Type: application/json`, or a web page could open servers in the name of its visitors.
+- Limits for each address: 2 servers, 30 requests in 10 seconds, 10 joins in a minute. At most 200 servers, and 16 joins
+  that wait for a host. The list ends before 64 KB.
+- An error is a status that is not 200 and `{error}`.
 - `GET /health` answers `ok`.
 
 ## Connection (UDP)
 
-1. Each player asks a public STUN server for his own address and port, from the socket that he plays with.
-2. The hub passes the endpoints on. Both sides send a punch packet to each endpoint every 200 ms for 10 seconds.
-3. Handshake, client C and host H. `K` is the host's long-term X25519 key from the list:
-   - C to H: `1, protocol, Ec` (public key made for this connection)
-   - H to C: `2, Eh, tag` and C to H: `3, tag`
-   - `secret = BLAKE2b(X25519(ec, K) | X25519(ec, Eh) | Ec | Eh | K | P)`. `P` is Argon2id of the password with the
-     server id as salt, or 32 zero bytes. Two keys come from it, one for each direction.
+All numbers are little-endian.
+
+1. Each player asks a public STUN server for his own address and port, from the socket that he plays with. The host asks
+   again every 20 seconds, so that his router keeps the port.
+2. The hub passes the endpoints on. Both sides send a packet to each endpoint every 200 ms for 10 seconds: the client
+   packet 1, the host the byte `0`. The host answers only the addresses that the hub named.
+3. Handshake, client C and host H. `K` is the host's X25519 key from the list, new for each server. `|` joins bytes, and
+   `H(key, text)` is BLAKE2b with a key:
+   - C to H: `1, u8 protocol, Ec` (public key made for this connection)
+   - H to C: `2, Eh, tag2` and C to H: `3, Ec, tag3`
+   - `agreed = BLAKE2b("gtmp" | u8 protocol | X25519(ec, K) | X25519(ec, Eh) | Ec | Eh | K)`, 64 bytes
+   - `tag2 = H(agreed, 2)`, 16 bytes. It does not depend on the password. If it did, a stranger could ask for one tag
+     and then try passwords on his own PC.
+   - `secret = H(agreed, P)`, 64 bytes. `P` is Argon2id of the password (64 MB, 3 passes) with the server id as salt, or
+     32 zero bytes.
+   - `tag3 = H(secret, 3)`, 16 bytes. `H(secret, 4)`, 64 bytes: the key from C to H, then the key from H to C.
    - The host makes no state for a client before packet 3 is right, and answers with no more bytes than it got.
      So packet 1 has padding to 200 bytes.
-4. Data: `4, u64 counter, ciphertext, tag` with XChaCha20-Poly1305. The counter is the nonce. A window of 1024 packets
-   refuses repeats.
-5. Inside: a reliable, ordered channel (orders, lobby, damage) and an unreliable one (corrections).
-6. A peer that is silent for 10 seconds is gone.
+   - Without state, `eh` is H(seed, address and port of C | Ec). The host makes a new random seed after 60 seconds or 8
+     connections, and accepts each Ec once. If not, a recorded packet 3 would start the same keys and counters again.
+   - The host takes 5 wrong passwords for each join and 50 handshake packets in a second.
+   - The host's first data packet tells C that it is accepted. Without one, C sends packet 3 again every 200 ms, and
+     starts again after 5. After 3 rounds the host has refused.
+4. Data: `4, u64 counter, ciphertext, tag` with XChaCha20-Poly1305. The counter is the nonce, and the first 9 bytes are
+   signed too. A window of 1024 packets refuses repeats.
+5. Inside: `u32 next, u64 later, u8 kind`. `next` is the first piece of the reliable channel that is missing, and
+   `later` has a bit for each piece after it. Then by kind:
+   - `0`: nothing. Sent after a second without another packet.
+   - `1`: `u32 number, u8 last`, a piece of a message of the reliable, ordered channel (orders, lobby, damage). A
+     message has at most 16 KB. All pieces but the last one have the full size, and at most 64 are on their way.
+   - `2`: a message of the unreliable channel (corrections), at most 1162 bytes.
+   - `3`: goodbye.
+6. A peer that is silent for 10 seconds, or breaks a rule inside a data packet, is gone.
+
+The hub is trusted: it gives out `K`, so a hub in wrong hands could stand between two players. There is no relay: some
+routers use another port for each connection, and two players behind such routers cannot connect.

@@ -29,6 +29,13 @@ namespace
 		return *( T* )( ( char* )object + offset );
 	}
 
+	// Where the four letters of a side are: 32 bytes before the name of the field. 0 without it.
+	size_t value( const std::vector<uint8_t>& image, std::string_view name )
+	{
+		size_t found = ( size_t )( std::search( image.begin(), image.end(), name.begin(), name.end() ) - image.begin() );
+		return found == image.size() || found < 64 ? 0 : found - 32;
+	}
+
 	template <class F>
 	F* function( char* base, size_t rva )
 	{
@@ -67,19 +74,27 @@ std::vector<uint8_t> battle::load( const gtm_api* gt, const char* mission )
 	return {};
 }
 
-bool battle::other_side( std::vector<uint8_t>& image )
+bool battle::sides( const std::vector<uint8_t>& image, char ( &names )[2][5] )
 {
-	auto value = [&]( std::string_view name ) -> uint8_t* {
-		auto found = std::search( image.begin(), image.end(), name.begin(), name.end() );
-		return found == image.end() || found - image.begin() < 32 ? nullptr : &*found - 32;
-	};
-	uint8_t* mine   = value( std::string_view( "user_side", 10 ) );
-	uint8_t* theirs = value( std::string_view( "enemy_side", 11 ) );
+	size_t mine = value( image, std::string_view( "user_side", 10 ) ), theirs = value( image, std::string_view( "enemy_side", 11 ) );
 	if ( !mine || !theirs )
 	{
 		return false;
 	}
-	std::swap_ranges( mine, mine + 4, theirs );
+	names[0][4] = names[1][4] = 0;
+	memcpy( names[0], &image[mine], 4 );
+	memcpy( names[1], &image[theirs], 4 );
+	return true;
+}
+
+bool battle::other_side( std::vector<uint8_t>& image )
+{
+	size_t mine = value( image, std::string_view( "user_side", 10 ) ), theirs = value( image, std::string_view( "enemy_side", 11 ) );
+	if ( !mine || !theirs )
+	{
+		return false;
+	}
+	std::swap_ranges( &image[mine], &image[mine] + 4, &image[theirs] );
 	int squads = 0;
 	for ( size_t i = 0; i + 4 <= image.size(); i += 4 ) // who commands each squad
 	{

@@ -6,6 +6,7 @@
 	#include <winhttp.h>
 #endif
 
+#include <algorithm>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -411,7 +412,7 @@ namespace
 		{
 			return 0;
 		}
-		DWORD        off    = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION;
+		DWORD        off    = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_KEEP_ALIVE; // Wine fails on a kept connection that the server has closed
 		DWORD        status = 0, size = sizeof status, got = 0;
 		ULONGLONG    began   = GetTickCount64();
 		std::wstring headers = L"Content-Type: application/json\r\n";
@@ -421,7 +422,8 @@ namespace
 		}
 		bool good = WinHttpSetOption( r, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof off ) && WinHttpSendRequest( r, headers.c_str(), ( DWORD )-1, ( void* )body.data(), ( DWORD )body.size(), ( DWORD )body.size(), 0 ) && WinHttpReceiveResponse( r, nullptr ) && WinHttpQueryHeaders( r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &size, nullptr );
 		char part[4096];
-		while ( good && ( good = WinHttpReadData( r, part, sizeof part, &got ) ) && got )
+		// a read waits until `part` is full, so it asks for no more than there is
+		while ( good && ( good = WinHttpQueryDataAvailable( r, &got ) && WinHttpReadData( r, part, std::min<DWORD>( got, sizeof part ), &got ) ) && got )
 		{
 			answer.append( part, got );
 			good = answer.size() <= most_bytes && GetTickCount64() - began < 10000;

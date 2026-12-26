@@ -1,0 +1,724 @@
+#include "play.h"
+#include "orders.h"
+#include "units.h"
+#include "wire.h"
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <iterator>
+#include <windows.h>
+
+namespace
+{
+	enum message : uint8_t
+	{
+		hello = 1, // guest: seat, ticket, fingerprint
+		owners,    // host: who has which platoon
+		ready,     // guest: he has placed his units
+		run,       // host: the battle runs or waits
+		give,      // an order: from a guest a wish, from the host a fact
+		damage,    // host: the damage of one vehicle
+		places,    // host, unreliable: where units are
+		steer,     // guest, unreliable: what he steers himself
+		over       // host: the battle has ended
+	};
+
+	const size_t timer_vt_pause   = 0x28; // void( ctrltimer, u8 )
+	const size_t timer_paused     = 0x298;
+	const size_t pause_key_code[] = { 0x43d70, 0x43fe0 }; // adv_interf: what the pause key does
+	const size_t gamespec_side    = 0x260;
+	const size_t gamespec_vt_pace = 0xa0;  // void( gamespec, int ): 0 is normal speed
+	const size_t gamespec_end_in  = 0x2a8; // float seconds, -1 without an end in sight
+	const size_t gamespec_over    = 0xf51; // u8
+	const int    most_platoons    = 256;
+
+	const gtm_api* gt;
+	session        s;
+	net*           link;
+	bool           on;       // the session lives: false after the host has gone
+	bool           set_up;   // the units are known
+	bool           running;  // the battle has begun
+	bool           ended;    // host: told the others. Guest: may end
+	bool           allowed;  // the engine may change the pause now
+	bool           waiting;  // guest: said that he is ready
+	uint32_t       sides[2]; // of the engine, in the order of player::side
+	unsigned       last_places, last_steer, last_damage, last_seen[session::most];
+	uint32_t       steer_number, places_number, steer_seen[session::most];
+	float          budget[session::most]; // orders a guest may give now
+	char           note_text[120];
+	unsigned       note_until;
+
+	struct
+	{
+		uint32_t platoon;
+		uint8_t  owner;
+	} platoons[most_platoons];
+	int platoon_count;
+
+	void ( *engine_pause )( void*, char );
+	void ( *engine_pace )( void*, int );
+
+	template <class T>
+	T& at( void* object, size_t offset )
+	{
+		return *( T* )( ( char* )object + offset );
+	}
+
+	__attribute__( ( format( printf, 1, 2 ) ) ) void note( const char* fmt, ... )
+	{
+		va_list args;
+		va_start( args, fmt );
+		vsnprintf( note_text, sizeof note_text, fmt, args );
+		va_end( args );
+		note_until = GetTickCount() + 6000;
+		gt->log( "multiplayer: %s", note_text );
+	}
+
+	void send( const writer& w, bool reliable = true, int except = 0 )
+	{
+		if ( !s.host )
+		{
+			net_send( link, 0, reliable, w.data(), w.size() );
+			return;
+		}
+		for ( int i = 1; i < session::most; ++i )
+		{
+			if ( s.players[i].peer >= 0 && i != except )
+			{
+				net_send( link, s.players[i].peer, reliable, w.data(), w.size() );
+			}
+		}
+	}
+
+	uint8_t owner_of( const orders::unit& u )
+	{
+		for ( int i = 0; i < platoon_count; ++i )
+		{
+			if ( platoons[i].platoon == units::platoon( u.code ) )
+			{
+				return platoons[i].owner;
+			}
+		}
+		return 0;
+	}
+
+	bool owns( int who, const orders::order& o )
+	{
+		return std::all_of( o.units, o.units + o.count, [&]( const orders::unit& u ) { return owner_of( u ) == who; } );
+	}
+
+	void put_order( writer& w, const orders::order& o )
+	{
+		w.put( ( uint8_t )give ).put( ( uint8_t )o.type ).put( o.queued ).put( o.has_extra );
+		for ( int i = 0; i < 4; ++i )
+		{
+			w.put( o.place[i] ).put( o.direction[i] );
+		}
+		for ( uint32_t extra : o.extra )
+		{
+			w.put( extra );
+		}
+		w.put( o.target.uid ).put( o.target.code ).put( ( uint8_t )o.count );
+		for ( uint32_t i = 0; i < o.count; ++i )
+		{
+			w.put( o.units[i].uid ).put( o.units[i].code );
+		}
+	}
+
+	bool get_order( reader& r, orders::order& o )
+	{
+		o           = {};
+		o.type      = r.get<uint8_t>();
+		o.queued    = r.get<uint8_t>() != 0;
+		o.has_extra = r.get<uint8_t>() != 0;
+		for ( int i = 0; i < 4; ++i )
+		{
+			o.place[i] = r.number(), o.direction[i] = r.number();
+		}
+		for ( uint32_t& extra : o.extra )
+		{
+			extra = r.get<uint32_t>();
+		}
+		o.target.uid = r.get<uint32_t>(), o.target.code = r.get<uint32_t>();
+		o.count = r.get<uint8_t>();
+		for ( uint32_t i = 0; i < o.count && i < orders::max_units; ++i )
+		{
+			o.units[i].uid = r.get<uint32_t>(), o.units[i].code = r.get<uint32_t>();
+		}
+		return r.done() && o.count && o.count <= orders::max_units;
+	}
+
+	// Each order of the engine comes here first.
+	bool given( const orders::order& o, bool by_player )
+	{
+		if ( !on || !set_up )
+		{
+			return false;
+		}
+		if ( by_player && !owns( s.me, o ) )
+		{
+			int who = owner_of( o.units[0] );
+			note( "%s commands this platoon", who < session::most && s.players[who].used ? s.players[who].name : "Another player" );
+			return true;
+		}
+		if ( s.host || by_player )
+		{
+			writer w;
+			put_order( w, o );
+			send( w );
+		}
+		return !s.host; // a guest carries out what the host sends back
+	}
+
+	// ---- the start, the pause and the end
+
+	bool all_ready()
+	{
+		return std::all_of( std::begin( s.players ), std::end( s.players ), []( const player& p ) { return !p.used || p.ready; } );
+	}
+
+	void pause( bool on_now )
+	{
+		void* timer = gt->find( "i_ctrltimer", "ctrltimer" );
+		if ( timer && engine_pause )
+		{
+			allowed = true;
+			engine_pause( timer, on_now );
+			allowed = false;
+		}
+	}
+
+	void tell_run( bool runs )
+	{
+		writer w;
+		w.put( ( uint8_t )run ).put( ( uint8_t )runs );
+		send( w );
+	}
+
+	void try_begin()
+	{
+		if ( running || !s.players[0].ready )
+		{
+			return;
+		}
+		for ( const player& p : s.players )
+		{
+			if ( p.used && !p.ready )
+			{
+				return note( "Waiting for %s", p.name );
+			}
+		}
+		running = true;
+		tell_run( true );
+		pause( false );
+		note( "All players are ready" );
+	}
+
+	void say_ready()
+	{
+		uint8_t is_ready = ready;
+		net_send( link, 0, true, &is_ready, 1 );
+	}
+
+	void on_pause( void* timer, char wanted )
+	{
+		// the mission's script starts and stops the time too: only the key of a player says that he is ready
+		size_t from   = ( size_t )( ( char* )__builtin_return_address( 0 ) - ( char* )GetModuleHandleA( "adv_interf.codelib" ) );
+		bool   by_key = from >= pause_key_code[0] && from < pause_key_code[1];
+		if ( allowed || !on || !set_up )
+		{
+			return engine_pause( timer, wanted );
+		}
+		bool is = at<uint8_t>( timer, timer_paused ) != 0;
+		if ( s.host && running )
+		{
+			if ( is != ( wanted != 0 ) )
+			{
+				tell_run( !wanted );
+			}
+			return engine_pause( timer, wanted );
+		}
+		if ( s.host )
+		{
+			if ( !wanted && by_key )
+			{
+				s.players[0].ready = 1;
+				try_begin();
+			}
+			return;
+		}
+		if ( running )
+		{
+			return by_key ? note( "Only the host can stop the battle" ) : ( void )0;
+		}
+		if ( !wanted && by_key && !waiting )
+		{
+			waiting = true;
+			say_ready();
+			note( "Ready. Waiting for the others" );
+		}
+	}
+
+	void on_pace( void* gamespec, int level )
+	{
+		engine_pace( gamespec, on ? 0 : level );
+	}
+
+	void alone( const char* why )
+	{
+		note( "%s. The battle goes on without the others", why );
+		on = false;
+		gt->session( 0 );
+		for ( int i = 1; i < session::most; ++i )
+		{
+			gt->hand_set( i, nullptr );
+		}
+		pause( false );
+	}
+
+	// ---- the units of each player
+
+	void send_owners()
+	{
+		writer w;
+		w.put( ( uint8_t )owners ).put( ( uint8_t )platoon_count );
+		for ( int i = 0; i < platoon_count; ++i )
+		{
+			w.put( platoons[i].platoon ).put( platoons[i].owner );
+		}
+		send( w );
+	}
+
+	void share_out()
+	{
+		static void* list[4096];
+		platoon_count = 0;
+		for ( const char* kind : { "i_techn", "i_human" } )
+		{
+			int found = std::min( gt->units( kind, list, 4096 ), 4096 );
+			for ( int i = 0; i < found; ++i )
+			{
+				uint32_t name = units::platoon( orders::name_of( list[i] ).code ), side = units::side( list[i] );
+				bool     known = std::any_of( platoons, platoons + platoon_count, [&]( auto& p ) { return p.platoon == name; } );
+				if ( !known && platoon_count < most_platoons )
+				{
+					// the owner is the side first
+					platoons[platoon_count++] = { name, ( uint8_t )( side == sides[0] ? 0 : side == sides[1] ? 1
+					                                                                                         : 2 ) };
+				}
+			}
+		}
+		std::sort( platoons, platoons + platoon_count, []( auto& a, auto& b ) { return a.platoon < b.platoon; } );
+		for ( uint8_t side = 0; side < 2; ++side )
+		{
+			uint8_t people[session::most];
+			int     count = 0, next = 0;
+			for ( int i = 0; i < session::most; ++i )
+			{
+				if ( s.players[i].used && s.players[i].side == side )
+				{
+					people[count++] = ( uint8_t )i;
+				}
+			}
+			for ( int i = 0; i < platoon_count; ++i )
+			{
+				if ( platoons[i].owner == side && !( platoons[i].platoon >> 31 ) )
+				{
+					platoons[i].owner = count ? people[next++ % count] : 255;
+					platoons[i].platoon |= 1u << 31; // done
+				}
+			}
+			if ( count )
+			{
+				units::commanded( sides[side], true ); // the computer leaves them alone
+			}
+		}
+		for ( int i = 0; i < platoon_count; ++i )
+		{
+			platoons[i].owner = platoons[i].platoon >> 31 ? platoons[i].owner : 255;
+			platoons[i].platoon &= ~( 1u << 31 );
+		}
+	}
+
+	// ---- messages
+
+	void steered( int who, reader& r )
+	{
+		gtm_hand     h      = {};
+		uint32_t     number = r.get<uint32_t>();
+		orders::unit car, man;
+		car.uid = r.get<uint32_t>(), car.code = r.get<uint32_t>();
+		man.uid = r.get<uint32_t>(), man.code = r.get<uint32_t>();
+		units::get_hand( r, h );
+		if ( !r.done() || ( int32_t )( number - steer_seen[who] ) <= 0 )
+		{
+			return;
+		}
+		steer_seen[who] = number, last_seen[who] = GetTickCount();
+		h.vehicle = car.uid && owner_of( car ) == who ? orders::find( car ) : nullptr;
+		h.soldier = man.uid && owner_of( man ) == who ? orders::find( man ) : nullptr;
+		gt->hand_set( who, &h );
+	}
+
+	void from_guest( const net_event& e )
+	{
+		reader  r( e.data, e.size );
+		uint8_t kind = r.get<uint8_t>();
+		int     who  = 0;
+		for ( int i = 1; i < session::most; ++i )
+		{
+			who = s.players[i].used && s.players[i].peer == e.peer ? i : who;
+		}
+		if ( kind == hello && !who )
+		{
+			uint8_t seat = r.get<uint8_t>(), ticket[16];
+			r.raw( ticket, sizeof ticket );
+			uint32_t sum = r.get<uint32_t>();
+			int      count;
+			if ( !r.done() || !seat || seat >= session::most || !s.players[seat].used || s.players[seat].peer >= 0 || memcmp( ticket, s.players[seat].ticket, 16 ) )
+			{
+				return net_drop( link, e.peer );
+			}
+			if ( sum != orders::fingerprint( &count ) )
+			{
+				note( "%s has other units: not the same game version", s.players[seat].name );
+				return net_drop( link, e.peer );
+			}
+			s.players[seat].peer = e.peer;
+			note( "%s is here", s.players[seat].name );
+			send_owners();
+			return;
+		}
+		if ( !who )
+		{
+			return net_drop( link, e.peer );
+		}
+		if ( kind == ready && r.done() )
+		{
+			s.players[who].ready = 1;
+			return try_begin();
+		}
+		if ( kind == steer && !e.reliable )
+		{
+			return steered( who, r );
+		}
+		orders::order o;
+		if ( kind != give || !get_order( r, o ) )
+		{
+			return net_drop( link, e.peer );
+		}
+		const char* wrong = budget[who] < 1 ? "too many orders" : orders::fault( o, sides[s.players[who].side] );
+		wrong             = !wrong && !owns( who, o ) ? "not his units" : wrong;
+		if ( wrong )
+		{
+			return gt->log( "multiplayer: order %u of player %d refused: %s", o.type, who, wrong );
+		}
+		budget[who] -= 1;
+		if ( orders::carry_out( o ) )
+		{
+			writer w;
+			put_order( w, o );
+			send( w );
+		}
+	}
+
+	void from_host( const net_event& e )
+	{
+		reader  r( e.data, e.size );
+		uint8_t kind = r.get<uint8_t>();
+		switch ( kind )
+		{
+			case owners:
+			{
+				int count = r.get<uint8_t>();
+				for ( int i = 0; i < count; ++i )
+				{
+					platoons[i].platoon = r.get<uint32_t>(), platoons[i].owner = r.get<uint8_t>();
+				}
+				platoon_count = r.done() ? count : 0;
+				break;
+			}
+			case run:
+			{
+				bool runs = r.get<uint8_t>() != 0;
+				if ( r.done() )
+				{
+					running ? ( void )0 : note( "The battle begins" );
+					running = true;
+					pause( !runs );
+				}
+				break;
+			}
+			case give:
+			{
+				orders::order o;
+				void*         first = get_order( r, o ) ? orders::find( o.units[0] ) : nullptr;
+				// the host decides, but this PC still takes no order that the engine cannot
+				if ( first && !orders::fault( o, units::side( first ) ) )
+				{
+					orders::carry_out( o );
+				}
+				break;
+			}
+			case damage:
+			{
+				orders::unit u;
+				u.uid = r.get<uint32_t>(), u.code = r.get<uint32_t>();
+				int            size  = r.get<uint16_t>();
+				const uint8_t* bytes = r.rest( size );
+				void*          car   = r.done() ? orders::find( u ) : nullptr;
+				if ( car && gt->unit_damage_set( car, bytes, size ) )
+				{
+					gt->log( "multiplayer: the damage of %s does not fit", gt->unit_name( car ) );
+				}
+				break;
+			}
+			case places:
+			{
+				uint32_t number = r.get<uint32_t>();
+				if ( ( int32_t )( number - places_number ) > 0 )
+				{
+					places_number = number;
+					units::take_places( r );
+				}
+				break;
+			}
+			case over:
+				ended = true;
+				break;
+			default:
+				break;
+		}
+	}
+
+	void events()
+	{
+		net_poll( link );
+		net_event e;
+		while ( on && net_next( link, e ) )
+		{
+			if ( e.kind == net_kind::connected && !s.host )
+			{
+				int      count;
+				uint32_t sum = orders::fingerprint( &count );
+				writer   w;
+				w.put( ( uint8_t )hello ).put( ( uint8_t )s.me ).raw( s.players[s.me].ticket, 16 ).put( sum );
+				net_send( link, 0, true, w.data(), w.size() );
+				note( "Connected to %s", s.players[0].name );
+				waiting ? say_ready() : ( void )0; // he pressed the key before the connection was there
+			}
+			else if ( e.kind == net_kind::message )
+			{
+				s.host ? from_guest( e ) : from_host( e );
+			}
+			else if ( ( e.kind == net_kind::lost || e.kind == net_kind::failed ) && !s.host )
+			{
+				alone( "The host is gone" );
+			}
+			else if ( e.kind == net_kind::lost )
+			{
+				for ( int i = 1; i < session::most; ++i )
+				{
+					if ( s.players[i].used && s.players[i].peer == e.peer )
+					{
+						// a side without people goes back to the computer, else the host takes the platoons
+						bool more         = false;
+						s.players[i].used = 0, s.players[i].peer = -1;
+						for ( const player& p : s.players )
+						{
+							more |= p.used && p.side == s.players[i].side;
+						}
+						uint8_t heir = more ? 0 : 255;
+						for ( int k = 1; k < session::most; ++k )
+						{
+							heir = more && s.players[0].side != s.players[i].side && s.players[k].used && s.players[k].side == s.players[i].side ? ( uint8_t )k : heir;
+						}
+						for ( int k = 0; k < platoon_count; ++k )
+						{
+							platoons[k].owner = platoons[k].owner == i ? heir : platoons[k].owner;
+						}
+						more ? ( void )0 : units::commanded( sides[s.players[i].side], false );
+						gt->hand_set( i, nullptr );
+						note( "%s left", s.players[i].name );
+						send_owners();
+						try_begin();
+					}
+				}
+			}
+		}
+	}
+
+	// ---- each frame
+
+	void prepare()
+	{
+		void* gamespec = gt->find( "i_gamespec", "gamespec" );
+		void* timer    = gt->find( "i_ctrltimer", "ctrltimer" );
+		if ( !gamespec || !timer || !orders::start( gt, given ) )
+		{
+			return;
+		}
+		uint32_t mine = at<uint32_t>( gamespec, gamespec_side ), theirs = at<uint32_t>( gamespec, gamespec_side + 4 );
+		uint8_t  side = s.players[s.me].side & 1;
+		sides[side] = mine, sides[!side] = theirs;
+		engine_pause = ( decltype( engine_pause ) )gt->hook_vtable( at<void*>( timer, 0 ), timer_vt_pause, ( void* )on_pause );
+		engine_pace  = ( decltype( engine_pace ) )gt->hook_vtable( at<void*>( gamespec, 0 ), gamespec_vt_pace, ( void* )on_pace );
+		gt->session( GTM_SESSION | ( s.host ? 0 : GTM_GUEST ) | ( s.cheats ? GTM_CHEATS : 0 ) );
+		pause( true );
+		for ( player& p : s.players )
+		{
+			p.peer = -1, p.ready = 0;
+		}
+		if ( s.host )
+		{
+			share_out();
+			net_host( link, s.server, s.password, session::most - 1 );
+			for ( int i = 0; i < std::min( s.end_count, ( int )std::size( s.ends ) ); ++i )
+			{
+				net_expect( link, &s.ends[i], 1 );
+			}
+			note( "Place your units, then start the battle" );
+		}
+		else
+		{
+			net_join( link, s.server, s.password, s.host_key, s.ends, std::min( s.end_count, net_max_endpoints ) );
+			note( "Connecting to %s", s.players[0].name );
+		}
+		set_up = true;
+	}
+
+	void host_frame( unsigned time )
+	{
+		if ( time - last_places >= 100 )
+		{
+			for ( float& b : budget )
+			{
+				b = std::min( b + ( float )( time - last_places ) * 0.004f, 40.0f );
+			}
+			last_places = time;
+			for ( int packets = 0; packets < 4; ++packets )
+			{
+				writer w;
+				w.put( ( uint8_t )places ).put( ++places_number );
+				bool more = units::put_places( w, net_max_datagram );
+				send( w, false );
+				if ( !more )
+				{
+					break;
+				}
+			}
+		}
+		if ( time - last_damage >= 200 )
+		{
+			last_damage = time;
+			orders::unit u;
+			uint8_t      bytes[1024];
+			for ( int size, sent = 0; sent < 8 && ( size = units::next_damage( u, bytes, sizeof bytes ) ) > 0; ++sent )
+			{
+				writer w;
+				w.put( ( uint8_t )damage ).put( u.uid ).put( u.code ).put( ( uint16_t )size ).raw( bytes, ( size_t )size );
+				send( w );
+			}
+		}
+		for ( int i = 1; i < session::most; ++i )
+		{
+			if ( last_seen[i] && time - last_seen[i] > 1000 )
+			{
+				last_seen[i] = 0;
+				gt->hand_set( i, nullptr );
+			}
+		}
+	}
+
+	void guest_frame( unsigned time )
+	{
+		gtm_hand h;
+		gt->hand_get( &h );
+		if ( ( h.vehicle || h.soldier ) && time - last_steer >= 50 )
+		{
+			last_steer       = time;
+			orders::unit car = h.vehicle ? orders::name_of( h.vehicle ) : orders::unit{}, man = h.soldier ? orders::name_of( h.soldier ) : orders::unit{};
+			writer       w;
+			w.put( ( uint8_t )steer ).put( ++steer_number ).put( car.uid ).put( car.code ).put( man.uid ).put( man.code );
+			units::put_hand( w, h );
+			send( w, false );
+		}
+	}
+
+	void frame( void*, void*, void* )
+	{
+		if ( !set_up )
+		{
+			prepare();
+		}
+		if ( !on || !set_up )
+		{
+			return;
+		}
+		events();
+		if ( !on )
+		{
+			return;
+		}
+		unsigned time = GetTickCount();
+		s.host ? host_frame( time ) : guest_frame( time );
+		if ( void* gamespec = gt->find( "i_gamespec", "gamespec" ) )
+		{
+			if ( s.host && !ended && at<uint8_t>( gamespec, gamespec_over ) )
+			{
+				ended       = true;
+				uint8_t end = over;
+				writer  w;
+				send( w.put( end ) );
+			}
+			else if ( !s.host && !at<uint8_t>( gamespec, gamespec_over ) )
+			{
+				float& end_in = at<float>( gamespec, gamespec_end_in );
+				end_in        = !ended ? -1 : end_in < 0 ? 0.1f
+				                                         : end_in;
+			}
+		}
+	}
+
+	void render( void*, void*, void* )
+	{
+		if ( !*note_text || ( int )( GetTickCount() - note_until ) > 0 )
+		{
+			return;
+		}
+		int width, height;
+		gt->draw_size( &width, &height );
+		float size = ( float )height / 50, wide = gt->text_width( size, note_text );
+		float x = ( ( float )width - wide ) / 2, y = ( float )height * 0.06f;
+		gt->draw_rect( x - size / 2, y - size * 0.3f, wide + size, size * 1.6f, 0xb0181a16 );
+		gt->draw_string( x, y, size, 0xffe6e6dc, note_text );
+	}
+} // namespace
+
+void play::start( const gtm_api* api, const session& from )
+{
+	gt = api, s = from;
+	link = net_open( s.port, s.secret );
+	on   = link != nullptr;
+	if ( !on )
+	{
+		gt->log( "multiplayer: no socket on port %u", s.port );
+		return;
+	}
+	units::start( gt );
+	std::fill( std::begin( budget ), std::end( budget ), 40.0f );
+	gt->on_message( "i_gamecam", "gamecam", "tick", GTM_AFTER, frame, nullptr );
+	gt->on_message( "i_cursor", "cursor", "render", GTM_AFTER, render, nullptr );
+}
+
+void play::command( const char* args, char* reply, size_t size )
+{
+	( void )args;
+	int      count = 0, mine = 0;
+	uint32_t sum = set_up ? orders::fingerprint( &count ) : 0;
+	for ( int i = 0; i < platoon_count; ++i )
+	{
+		mine += platoons[i].owner == s.me;
+	}
+	snprintf( reply, size, "%s seat %d on %d set up %d running %d ready %d platoons %d of %d units %d %08x note \"%s\"", s.host ? "host" : "guest", s.me, on, set_up, running, all_ready(), mine, platoon_count, count, sum, note_text );
+}

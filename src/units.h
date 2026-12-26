@@ -1,14 +1,31 @@
-// The state of a unit as the host sends it, and how another PC takes it over.
+// The state of units as the host sends it, and how another PC takes it over.
 #pragma once
 #include "gtmod.h"
-#include <cstdint>
+#include "orders.h"
+#include "wire.h"
 
 namespace units
 {
 	void start( const gtm_api* api );
+
+	uint32_t platoon( uint32_t code );
+	uint32_t side( void* unit );
+	// A person commands the squads of this side, or the computer does.
+	void commanded( uint32_t side, bool by_person );
+
+	// Host: writes where the next units are, at most size bytes. False: this was the last part of the round.
+	bool put_places( writer& w, int size );
+	// Host: the next vehicle whose damage has changed. Returns the number of bytes, 0 for none.
+	int next_damage( orders::unit& u, uint8_t* out, int size );
+	// Guest: moves the units that are too far off, and lets die who is dead for the host.
+	void take_places( reader& r );
+
+	void put_hand( writer& w, const gtm_hand& h );
+	void get_hand( reader& r, gtm_hand& h );
+
 	// Puts a unit at a place at once, on the ground, with its crew. yaw: 0 is +z, pi/2 is +x.
 	void place( void* unit, const float position[3], float yaw );
-	// For each side: units, men alive, and how many moved more than 1 m since the last call.
-	void moved( char* reply, size_t size );
 	void test( const char* args, char* reply, size_t size );
+	// For tests: writes one line for each unit to a file.
+	void list( const char* file, char* reply, size_t size );
 } // namespace units

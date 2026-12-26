@@ -13,7 +13,11 @@ add_compile_options(-Wall -Wextra -fno-exceptions -fno-rtti)
 # no runtime DLLs: the game folder has none of them
 add_link_options(-static)
 
-add_library(multiplayer SHARED src/multiplayer.cpp src/orders.cpp src/page.cpp src/units.cpp src/battle.cpp)
+add_library(multiplayer SHARED
+	src/battle.cpp src/hub-client.cpp src/lobby.cpp src/multiplayer.cpp src/net.cpp src/orders.cpp src/page.cpp src/play.cpp
+	src/session.cpp src/units.cpp third_party/monocypher/monocypher.c)
+set_source_files_properties(third_party/monocypher/monocypher.c PROPERTIES LANGUAGE CXX)
+target_link_libraries(multiplayer PRIVATE ws2_32 bcrypt winhttp)
 
 # cmake --install build --prefix "<game folder>"
 install(TARGETS multiplayer RUNTIME DESTINATION modkit/mods)
