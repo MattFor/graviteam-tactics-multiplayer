@@ -28,7 +28,7 @@ alone would drift apart, and corrections alone would need far more data.
 - No bytes from the network go to the engine. A message is read into fields, each field is checked against a list or a
   range, and the mod builds the engine's order from them. Phase events of the engine's recorder (kind 2) are never
   accepted, because the engine writes them to a file.
-- Allowed orders: 0 to 22 and 26 to 38 without 23 to 25, for units that exist, are alive and belong to the sender.
+- Allowed orders: types 0 to 22 and 26 to 37, for units that exist, are alive and belong to the sender.
 - All traffic between players is encrypted and signed (below). A packet with a wrong tag is dropped without an answer.
 - Limits: 1200 bytes for a packet, 40 orders in 10 seconds for a player, 64 units in an order.
 - Players see each other's IP address, because the connection is direct. The mod says so before the first use.

@@ -1,0 +1,37 @@
+// The orders of a player as plain fields: read from the engine, checked, and given to the engine again.
+#pragma once
+#include "gtmod.h"
+#include <cstdint>
+
+namespace orders
+{
+	const int max_units = 64;
+
+	struct unit
+	{
+		uint32_t uid;  // the place in the engine's list of objects, the same on each PC that loaded the same battle
+		uint32_t code; // the engine's number for the man or vehicle; both must fit
+	};
+
+	struct order
+	{
+		uint32_t type;
+		float    place[4], direction[4];
+		unit     target; // uid 0: none
+		uint32_t extra[5];
+		uint8_t  has_extra, queued, by_cursor;
+		uint32_t count;
+		unit     units[max_units];
+	};
+
+	// Called for each order that the player gives. True: the engine does not carry it out now.
+	using given_fn = bool ( * )( const order& );
+
+	bool start( const gtm_api* api, given_fn given );
+	// Why the order must not go to the engine, or nullptr. side: every unit must belong to it.
+	const char* fault( const order& o, uint32_t side );
+	// A number for all units with their sides. The same on two PCs: they can play together.
+	uint32_t fingerprint( int* count );
+	// Gives a checked order to the engine. False when the engine refused it.
+	bool carry_out( const order& o );
+} // namespace orders
