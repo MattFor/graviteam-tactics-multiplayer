@@ -35,6 +35,13 @@ def check(what, good, seen=""):
 	failed |= not good
 
 
+def environment(process):
+	try:
+		return (process / "environ").read_bytes()
+	except OSError:
+		return b""
+
+
 class Game:
 	def __init__(self, folder):
 		self.folder = Path(folder).resolve()
@@ -79,6 +86,11 @@ class Game:
 			self.ctl("run", "--menu")
 			self.until("the first start works", ["help"], "objects", 180)
 			self.ctl("stop")
+		mine = str(self.folder / "modkit/prefix").encode()
+		for _ in range(60):  # the Wine of an older run writes the registry when it ends
+			if not any(mine in environment(process) for process in Path("/proc").glob("[0-9]*")):
+				break
+			time.sleep(0.5)
 		if name in registry.read_text(errors="replace"):
 			return
 		blob = struct.pack("<III", 3, 1, 20) + bytes.fromhex(name) + struct.pack("<III", 32, 1, len(der)) + der
