@@ -1,0 +1,12 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Battles for 2 to 8 players over the internet, together against the computer or against each other.
+- A page in the main menu with the list of servers, the settings of an own server and the lobby.
+- The deployment of all players at the same time, each with his own platoons.
+- Direct Control of vehicles and soldiers in these battles.
+- An encrypted connection from player to player, with an optional password.
+- The hub, which keeps the list of servers.

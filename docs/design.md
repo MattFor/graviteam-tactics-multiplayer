@@ -4,11 +4,15 @@
 
 Each PC loads the same shipped mission and runs the whole battle. The players send orders, not pictures of the battle.
 
-- **Orders** go to the host. The host checks them, gives each one a frame number, and sends it to all players.
-- **The host decides**: hits, damage, deaths and the end of the battle come from the host only. The other PCs block all
-  damage of their own (`unit_protect`) and apply what the host sends.
+- **Orders** go to the host. The host checks them, carries them out and sends them to all players, who do the same.
+- **The host decides** about hits, damage and deaths. Hits do no damage in the other games (`GTM_GUEST` of the modkit).
+  They take the damage of vehicles and the health of soldiers from the host.
 - **Corrections**: the host sends the place, the direction and the state of each unit in turn. A small difference is
   eased away, a large one is set at once.
+- **What a player steers himself** goes to the host about 20 times in a second, and the host sends it to the others. Each
+  game then steers the unit with the same input (`hand_set`).
+- **The time** runs and stops with the host's game. The host tells the others that the battle is over, and each game
+  makes its own table of the result.
 
 Reason: a replay of the engine's own recorder with the same steps and orders is nearly the same, not exactly. After 1250
 frames the places of 130 men, added up, differed by less than 1 m. The first difference came by frame 150. Lockstep
@@ -17,9 +21,11 @@ alone would drift apart, and corrections alone would need far more data.
 ## Players and units
 
 - Modes: together against the AI, or one side against the other.
-- Each squad has one owner. A player gives orders to his own squads only, and the host refuses all others.
-- Placement: all players place their squads at the same time. The battle starts when all are ready.
-- A player who leaves: his squads go to the host.
+- Each platoon has one owner. A player gives orders to his own platoons only, and the host refuses all others.
+- Placement: all players place their squads at the same time. The host checks each place and answers with the right one if
+  it refuses. The battle starts when all are ready.
+- A player who leaves: his platoons go to a player of the same side, or to the computer.
+- A guest who loads longer than the host tries to connect for 90 seconds.
 
 ## Safety
 
@@ -28,18 +34,22 @@ alone would drift apart, and corrections alone would need far more data.
 - No bytes from the network go to the engine. A message is read into fields, each field is checked against a list or a
   range, and the mod builds the engine's order from them. Phase events of the engine's recorder (kind 2) are never
   accepted, because the engine writes them to a file.
-- Allowed orders: types 0 to 22 and 26 to 37, for units that exist, are alive and belong to the sender.
+- Allowed orders: types 0 to 22 and 31 to 37, for units that exist, are there once and belong to the sender. The numbers
+  of a formation are brought into their range, and a place into the battle area with 2 km around it.
+- A soldier gets into a vehicle only from nearby, and only into one of his side.
 - All traffic between players is encrypted and signed (below). A packet with a wrong tag is dropped without an answer.
-- Limits: 1200 bytes for a packet, 40 orders in 10 seconds for a player, 64 units in an order.
-- Players see each other's IP address, because the connection is direct. The mod says so before the first use.
+- Limits: 1200 bytes for a packet, 64 units in an order, and a budget of orders for each guest. A refused order costs the
+  same. After 200 orders over the budget the guest is dropped.
+- A peer who does not say in 5 seconds which player he is loses his connection.
+- Players see each other's IP address, because the connection is direct.
 
 ## Other mods
 
-- Direct Control: the owner of a unit sends its controls. The host checks speed and ownership.
+- Direct Control: the host accepts it for the player's own units only.
 - Minimap: it shows only what the player's own side sees. Nothing to change.
-- Cheat Menu: off in a multiplayer battle, unless the host allows cheats for all. The mod list of each player is shown
-  in the lobby.
-- The modkit has the session functions, so each mod can ask if a multiplayer battle runs.
+- Cheat Menu: off in a multiplayer battle, unless the host allows cheats. Then it works in the host's game only, because
+  damage and ammunition are decided there.
+- Each mod can ask the modkit if a multiplayer battle runs (`session`).
 
 # Protocol, version 1
 
@@ -78,7 +88,8 @@ All numbers are little-endian.
 1. Each player asks a public STUN server for his own address and port, from the socket that he plays with. The host asks
    again every 20 seconds, so that his router keeps the port.
 2. The hub passes the endpoints on. Both sides send a packet to each endpoint every 200 ms for 10 seconds: the client
-   packet 1, the host the byte `0`. The host answers only the addresses that the hub named.
+   packet 1, the host the byte `0`. The host answers only the addresses that the hub named, and in the battle only the
+   addresses of the players of the lobby.
 3. Handshake, client C and host H. `K` is the host's X25519 key from the list, new for each server. `|` joins bytes, and
    `H(key, text)` is BLAKE2b with a key:
    - C to H: `1, u8 protocol, Ec` (public key made for this connection)

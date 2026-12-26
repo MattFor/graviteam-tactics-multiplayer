@@ -73,12 +73,17 @@ namespace
 
 	__attribute__( ( format( printf, 1, 2 ) ) ) void note( const char* fmt, ... )
 	{
+		char    text[sizeof note_text];
 		va_list args;
 		va_start( args, fmt );
-		vsnprintf( note_text, sizeof note_text, fmt, args );
+		vsnprintf( text, sizeof text, fmt, args );
 		va_end( args );
+		if ( strcmp( text, note_text ) || ( int )( GetTickCount() - note_until ) > 0 )
+		{
+			gt->log( "multiplayer: %s", text );
+		}
+		memcpy( note_text, text, sizeof text );
 		note_until = GetTickCount() + 6000;
-		gt->log( "multiplayer: %s", note_text );
 	}
 
 	void send( const writer& w, bool reliable = true, int except = 0 )
@@ -213,11 +218,6 @@ namespace
 	}
 
 	// ---- the start, the pause and the end
-
-	bool all_ready()
-	{
-		return std::all_of( std::begin( s.players ), std::end( s.players ), []( const player& p ) { return !p.used || p.ready; } );
-	}
 
 	void pause( bool on_now )
 	{
@@ -918,5 +918,5 @@ void play::command( const char* args, char* reply, size_t size )
 	{
 		mine += platoons[i].owner == s.me;
 	}
-	snprintf( reply, size, "%s seat %d on %d set up %d running %d ready %d platoons %d of %d units %d %08x note \"%s\"", s.host ? "host" : "guest", s.me, on, set_up, running, all_ready(), mine, platoon_count, count, sum, note_text );
+	snprintf( reply, size, "%s seat %d on %d set up %d running %d ready %d platoons %d of %d units %d %08x note \"%s\"", s.host ? "host" : "guest", s.me, on, set_up, running, s.host ? s.players[0].ready != 0 : waiting, mine, platoon_count, count, sum, note_text );
 }

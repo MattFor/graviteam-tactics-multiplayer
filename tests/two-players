@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays one battle with two copies of the game on this PC: hub, lobby, deployment, orders, the end.
 
-Usage: [GTCTL=PATH] tests/two-players HOST_SANDBOX GUEST_SANDBOX
+Usage: [GTCTL=PATH] [GT_MISSION=NAME] tests/two-players HOST_SANDBOX GUEST_SANDBOX
 
 Both folders come from `gtctl sandbox DIR`, with the modkit and this mod inside, and are only for tests: the script
 writes the mod's settings and trusts its own certificate in their Proton prefixes. Linux only.
@@ -13,6 +13,7 @@ import contextlib
 import hashlib
 import math
 import os
+import re
 import ssl
 import struct
 import subprocess
@@ -24,12 +25,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GTCTL = os.environ.get("GTCTL", "gtctl")
-MISSION = "trbz03_defence_gravi"
+MISSION = os.environ.get("GT_MISSION", "trbz03_defence_gravi")  # it has a deployment
 failed = False
 
 
 def check(what, good, seen=""):
-	global failed
+	global failed  # noqa: PLW0603
 	print(("ok  " if good else "FAIL"), what, "" if good else seen, flush=True)
 	failed |= not good
 
@@ -42,7 +43,16 @@ class Game:
 			sys.exit(f"{self.folder} has no multiplayer.dll in modkit/mods")
 
 	def ctl(self, *args):
-		return subprocess.run([GTCTL, *args], env=self.env, capture_output=True, text=True).stdout.strip()
+		return subprocess.run([GTCTL, *args], check=False, env=self.env, capture_output=True, text=True).stdout.strip()
+
+	def start(self):
+		"""The start key ends the deployment, then the first orders. Some missions have one step more."""
+		for _ in range(5):
+			self.cmd("control", "do_pause")
+			time.sleep(1)
+			if re.search("ready 1|running 1", self.cmd("mp", "state")):
+				return True
+		return False
 
 	def cmd(self, *args):
 		return self.ctl("cmd", *args)
@@ -65,6 +75,10 @@ class Game:
 		"""Wine keeps the trusted certificates of a user in the registry."""
 		name = hashlib.sha1(der).hexdigest().upper()
 		registry = self.folder / "modkit/prefix/pfx/user.reg"
+		if not registry.exists():  # the first start makes the prefix
+			self.ctl("run", "--menu")
+			self.until("the first start works", ["help"], "objects", 180)
+			self.ctl("stop")
 		if name in registry.read_text(errors="replace"):
 			return
 		blob = struct.pack("<III", 3, 1, 20) + bytes.fromhex(name) + struct.pack("<III", 32, 1, len(der)) + der
@@ -82,8 +96,11 @@ def compare(a, b):
 def tls(folder, port):
 	"""TLS in front of the hub, as a web server does it for the real one."""
 	key, cert = folder / "key.pem", folder / "cert.pem"
-	names = ["-subj", "/CN=graviteam-test", "-addext", "subjectAltName=DNS:localhost"]
-	subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", *names], check=True, capture_output=True)
+	name = os.urandom(8).hex()  # Wine takes the first certificate with this name, so an older run must not have it
+	names = ["-subj", f"/CN=graviteam-test-{name}", "-addext", "subjectAltName=DNS:localhost"]
+	subprocess.run(
+		["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", *names], check=True, capture_output=True
+	)
 	context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 	context.load_cert_chain(cert, key)
 	ready = threading.Event()
@@ -142,25 +159,28 @@ def play(host, guest):
 
 	side = side_of(guest)
 	mine = sorted({n[4:11] for n, w in there.items() if w[1] == side and n.startswith("hum_")})
-	placed = 0
-	for squad in mine[:3]:
-		placed += guest.cmd("mp", "spot", squad + "0", "-873", "-693").startswith("placed")
-		time.sleep(0.7)
+	placed, spot = 0, ("0", "0")
+	for squad in mine[:4]:
+		man = next(w for n, w in there.items() if n[4:11] == squad)
+		for step in (-128, -64, 64, 128, 192, -192):
+			spot = (str(float(man[3]) + step), man[4])
+			placed += guest.cmd("mp", "spot", squad + "0", *spot).startswith("placed")
+			if placed:
+				break
+		if placed:
+			break
 	enemy = min({n[4:11] for n, w in there.items() if w[1] != side and n.startswith("hum_")})
 	check("the guest places a squad", placed > 0)
-	check("he cannot place one of the host", not guest.cmd("mp", "spot", enemy + "0", "-873", "-693").startswith("placed"))
+	check("he cannot place one of the host", not guest.cmd("mp", "spot", enemy + "0", *spot).startswith("placed"))
 	time.sleep(1)
-	worst, _, other = compare(host.units(), guest.units())
+	now = host.units()
+	worst, _, other = compare(now, guest.units())
 	check("it stands at the same place on both PCs", worst < 0.2 and not other, f"{worst} m")
+	check("and that is the new place", compare(here, now)[0] > 30)
 
-	guest.cmd("control", "do_pause")  # the end of the deployment
-	time.sleep(1)
-	guest.cmd("control", "do_pause")  # ready
-	time.sleep(1)
+	check("the guest ends his deployment", guest.start())
 	check("the battle waits for the host", "running 0" in host.cmd("mp", "state"))
-	host.cmd("control", "do_pause")
-	time.sleep(1)
-	host.cmd("control", "do_pause")
+	check("the host ends his deployment", host.start())
 	time.sleep(1)
 	check("it runs for both", all("running 1" in game.cmd("mp", "state") for game in both))
 
@@ -195,7 +215,9 @@ def main():
 	host, guest = Game(sys.argv[1]), Game(sys.argv[2])
 	missions = sorted(p.stem for base in ("data", "data/common") for p in (host.folder / base).glob("*/shared/missions/*.mispack"))
 	with tempfile.TemporaryDirectory() as folder:
-		hub = subprocess.Popen([sys.executable, ROOT / "hub/hub.py"], env={**os.environ, "HUB_PORT": "0", "HUB_LAN": "127.0.0.0/8"}, stdout=subprocess.PIPE, text=True)
+		hub = subprocess.Popen(
+			[sys.executable, ROOT / "hub/hub.py"], env={**os.environ, "HUB_PORT": "0", "HUB_LAN": "127.0.0.0/8"}, stdout=subprocess.PIPE, text=True
+		)
 		try:
 			port, der = tls(Path(folder), int(hub.stdout.readline().split()[-1]))
 			for game, name in ((host, "Host"), (guest, "Guest")):

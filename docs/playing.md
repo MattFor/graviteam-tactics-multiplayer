@@ -1,0 +1,33 @@
+# Playing
+
+## Who decides
+
+The host's game decides about hits, damage and the end of the battle. The other games run the same battle and take the
+host's state several times in a second. If the host leaves, each player goes on alone against the computer.
+
+- An order takes the time to the host and back before the units obey.
+- A unit that another player commands does not take your orders, also in the same side.
+- A battle in this mod changes no campaign and no saved progress.
+
+## No connection
+
+The mod finds the public address of both players and opens a way through their routers. There is no server in between,
+so it fails when both routers give each connection another port. This is common in mobile networks and some companies.
+
+- Let the player with the simpler network open the server.
+- A VPN that puts both PCs in one network, such as Tailscale or ZeroTier, also works.
+
+"Wrong password, or the server is full" is one message, because the host does not say which.
+
+## Safety
+
+- The players send orders and numbers only. No file goes from one PC to another.
+- A PC takes no order from a guest for units that are not his.
+- Cheats of other mods are off unless the host allows them.
+- The password protects against strangers. A false server with a copied name gets a proof of the password that you type
+  for it, and can try passwords against it. Use one that you use nowhere else.
+
+## Settings
+
+`modkit/mods/multiplayer.ini` in the game folder keeps the page of the menu. The line `hub=https://...` under
+`[multiplayer]` chooses another server list.
