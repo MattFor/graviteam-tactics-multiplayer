@@ -91,6 +91,7 @@ MODS = {
 				"All players need the same game. Only the host can stop the time.",
 				"If a player leaves, the host or the computer gets the platoons.",
 				"A battle changes no campaign and no saved progress.",
+				"Battles are tested with two players so far.",
 				"Players see each other's IP address, because the connection is direct.",
 				"Some routers do not let two players connect. Then the player with the simpler network opens the server, or a VPN such as Tailscale or ZeroTier connects both PCs.",
 				"Cheats are off unless the host allows them.",
@@ -279,6 +280,7 @@ def page(path, title, text, image, about, left, main):
 		<title>{escape(title)}</title>
 		<meta name="description" content="{escape(text)}" />
 		<meta name="robots" content="max-image-preview:large" />
+		<meta name="google-site-verification" content="8NLHDNYJupOmxmyN_N81VAHAVTRzv3Ou4KG667oWMcI" />
 		<link rel="canonical" href="{URL}{path}" />
 		<meta property="og:type" content="website" />
 		<meta property="og:site_name" content="{TITLE}" />
@@ -391,6 +393,9 @@ def index():
 					</li>
 					<li>Start the game. The <kbd>Insert</kbd> key opens the options of the mods.</li>
 				</ol>
+				<p>
+					The co-op mod gtmf-coop has a <code>dinput8.dll</code> of its own: install only one of the two.
+				</p>
 				<p>
 					To remove everything, delete <code>dinput8.dll</code>, <code>dbghelp.dll</code> and the folder <code>modkit</code>.
 				</p>

@@ -21,6 +21,9 @@ Mod for Graviteam Tactics: Tunisia 1943 and Mius-Front that lets 2 to 8 players 
 - Graviteam Tactics: Tunisia 1943 or Mius-Front from Steam, the same game for all players. Tested on
   Windows 11 and on Linux with Proton.
 - [Graviteam Tactics Modkit](https://github.com/MattFor/graviteam-tactics-modkit) 1.3.1 or later, which loads the mod.
+  It cannot be installed together with the co-op mod gtmf-coop: both have a file `dinput8.dll`.
+
+Battles are tested with two players so far. The mod plays the missions of the game, not its campaigns.
 
 ## Install
 
