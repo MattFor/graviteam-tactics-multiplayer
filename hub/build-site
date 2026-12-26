@@ -4,7 +4,7 @@
 Usage: hub/build-site [--check]
 
 --check writes nothing and fails if a page in hub/site is not what this script writes. The pictures of a mod are
-hub/site/MOD-NAME.webp (1600x900) and hub/site/MOD-NAME-640.webp (640x360).
+hub/site/MOD-NAME.webp (1600x900) and hub/site/MOD-NAME-960.webp (960x540).
 """
 
 import json
@@ -231,7 +231,7 @@ def gallery(key, large):
 	for i, (name, text) in enumerate(mod["pictures"].items()):
 		lazy = "" if large and i == 0 else ' loading="lazy"'
 		full = f"/{key}-{name}.webp"
-		picture = f'<a href="{full}"><img src="/{key}-{name}-640.webp" srcset="/{key}-{name}-640.webp 640w, {full} 1600w" sizes="{sizes}" width="1600" height="900"{lazy} alt="{escape(text)}" /></a>'
+		picture = f'<a href="{full}"><img src="/{key}-{name}-960.webp" srcset="/{key}-{name}-960.webp 960w, {full} 1600w" sizes="{sizes}" width="1600" height="900"{lazy} alt="{escape(text)}" /></a>'
 		figures.append(f"<figure>{picture}<figcaption>{escape(text)}</figcaption></figure>" if large else picture)
 	strip = "\n\t\t\t\t\t\t".join(figures)
 	return f'''<div class="gallery">
@@ -437,7 +437,7 @@ def main():
 		f"{key}-{name}{size}.webp"
 		for key, mod in MODS.items()
 		for name in mod["pictures"]
-		for size in ("", "-640")
+		for size in ("", "-960")
 		if not (SITE / f"{key}-{name}{size}.webp").is_file()
 	]
 	if "--check" in sys.argv:
