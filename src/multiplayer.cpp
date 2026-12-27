@@ -16,6 +16,7 @@
 namespace
 {
 	const gtm_api* gt;
+	bool           is_dec27;
 
 	// The game draws nothing while another window is in front, but the lobby must go on.
 	void CALLBACK background( HWND, UINT, UINT_PTR, DWORD )
@@ -67,6 +68,22 @@ namespace
 	}
 } // namespace
 
+void engine_init( void* base_shell )
+{
+#ifdef _WIN64
+	auto base = ( uint8_t* )base_shell;
+	auto nt   = base ? ( IMAGE_NT_HEADERS* )( base + ( ( IMAGE_DOS_HEADER* )base )->e_lfanew ) : nullptr;
+	is_dec27  = nt && nt->FileHeader.TimeDateStamp == 0x6b3044a6;
+#else
+	( void )base_shell;
+#endif
+}
+
+bool engine_dec27()
+{
+	return is_dec27;
+}
+
 extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 {
 	if ( api->version < 4 )
@@ -75,6 +92,7 @@ extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 		return 1;
 	}
 	gt = api;
+	engine_init( gt->module( "base_shell" ) );
 	static session s;
 	units::start( gt );
 	gt->add_command( "mp", "the state of the multiplayer battle, for tests", command, nullptr );

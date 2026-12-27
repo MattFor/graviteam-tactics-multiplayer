@@ -28,18 +28,28 @@ namespace
 		fired      // host: shells, and unreliable: bullets
 	};
 
-	const size_t timer_vt_pause   = offset( 0x28, 0x1c ); // void( ctrltimer, u8 )
-	const size_t timer_paused     = offset( 0x298, 0x110 );
-	const char*  pause_key_in     = armor ? "adv_game" : "adv_interf";
-	const size_t pause_key_code[] = { offset( 0x43d70, 0xb0410 ), offset( 0x43fe0, 0xb055a ) }; // what the pause key does
-	const size_t do_pause         = 0xb03e0;                                                    // Steel Armor, adv_game: void( intereff, void*, float[3] ), the pause key as long as the last number is below 0
-	const size_t gamespec_side    = offset( 0x260, 0x274 );                                     // and the enemy's
-	const size_t gamespec_vt_pace = offset( 0xa0, 0x64 );                                       // void( gamespec, int ): 0 is normal speed
-	const size_t trigman_end_in   = offset( 0x2a8, 0x2e30 );                                    // float seconds, -1 without an end in sight
-	const size_t trigman_over     = offset( 0xf51, 0x2e6c );                                    // u8
-	const size_t window_goes_on   = offset( 0x2a9, 0x12b );                                     // u8, the engine's option lost_fwork: work while another window is in front
-	const size_t cocpits_tank     = 0x1e0;                                                      // Steel Armor, u32: the player sits in this one of the tanks
-	const size_t cocpits_tanks    = 0x208;                                                      // tank[], and the count at + 8
+	const size_t timer_vt_pause = offset( 0x28, 0x1c ); // void( ctrltimer, u8 )
+	size_t       timer_paused()
+	{
+		return offset( 0x2ac, 0x298, 0x110 );
+	}
+	const char* pause_key_in = armor ? "adv_game" : "adv_interf";
+	size_t      pause_key_begin()
+	{
+		return offset( 0x44380, 0x43d70, 0xb0410 );
+	} // what the pause key does
+	size_t pause_key_end()
+	{
+		return offset( 0x445f0, 0x43fe0, 0xb055a );
+	}
+	const size_t do_pause         = 0xb03e0;                 // Steel Armor, adv_game: void( intereff, void*, float[3] ), the pause key as long as the last number is below 0
+	const size_t gamespec_side    = offset( 0x260, 0x274 );  // and the enemy's
+	const size_t gamespec_vt_pace = offset( 0xa0, 0x64 );    // void( gamespec, int ): 0 is normal speed
+	const size_t trigman_end_in   = offset( 0x2a8, 0x2e30 ); // float seconds, -1 without an end in sight
+	const size_t trigman_over     = offset( 0xf51, 0x2e6c ); // u8
+	const size_t window_goes_on   = offset( 0x2a9, 0x12b );  // u8, the engine's option lost_fwork: work while another window is in front
+	const size_t cocpits_tank     = 0x1e0;                   // Steel Armor, u32: the player sits in this one of the tanks
+	const size_t cocpits_tanks    = 0x208;                   // tank[], and the count at + 8
 	const size_t tank_size        = 0x7b0;
 	const size_t tank_techn       = 0x50;
 	const size_t cocpits_vt_sit   = 0x18; // void( cocpits, u32 )
@@ -250,7 +260,7 @@ namespace
 			return;
 		}
 		allowed = true;
-		if ( armor && set_up && ( at<uint8_t>( timer, timer_paused ) != 0 ) != on_now )
+		if ( armor && set_up && ( at<uint8_t>( timer, timer_paused() ) != 0 ) != on_now )
 		{
 			// more than the timer changes with it: the sound, and at the first time the start of the mission
 			float pressed[3] = { 0, 0, -1 };
@@ -338,12 +348,12 @@ namespace
 	{
 		// the mission's script starts and stops the time too: only the key of a player says that he is ready
 		size_t from   = ( size_t )( ( char* )__builtin_return_address( 0 ) - ( char* )gt->module( pause_key_in ) );
-		bool   by_key = from >= pause_key_code[0] && from < pause_key_code[1];
+		bool   by_key = from >= pause_key_begin() && from < pause_key_end();
 		if ( allowed || !on || !set_up || finished() )
 		{
 			return engine_pause( timer, wanted );
 		}
-		bool is = at<uint8_t>( timer, timer_paused ) != 0;
+		bool is = at<uint8_t>( timer, timer_paused() ) != 0;
 		if ( s.host && running )
 		{
 			if ( is != ( wanted != 0 ) )

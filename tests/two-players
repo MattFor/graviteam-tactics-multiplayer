@@ -270,7 +270,9 @@ def tactics(host, guest):
 	if crew:
 		man = crew[0]
 		seat = int(host.cmd("read", "u32", f"@i_human:{man}+2678", "1").split()[-1])
-		place = f"[[@i_human:{man}+3588]+2050]+{seat * 0x190:x}"
+		log = (host.folder / "modkit/modkit.log").read_text(errors="replace")
+		vehicle_off = "3598" if "engine build Dec 27 2026" in log else "3588"
+		place = f"[[@i_human:{man}+{vehicle_off}]+2050]+{seat * 0x190:x}"
 		x, y, z = map(float, host.cmd("read", "f32", f"@i_human:{man}+1c0", "3").split()[-3:])
 		host.cmd("write", "f32", f"{place}+90", str(x + 9), str(y), str(z), "1")
 		host.cmd("write", "u8", f"{place}+a0", "1")
@@ -314,7 +316,9 @@ def main():
 		for game, name in ((host, "Host"), (guest, "Guest")):
 			game.ctl("stop")
 			(game.folder / "modkit/modkit.log").write_text("")
-			settings = f"hub=http://localhost:{port}\nname={name}\nserver=Test battle\nversus={MODE == 'versus':d}\nplayers=2\nbattle={missions.index(MISSION)}\n"
+			settings = (
+				f"hub=http://localhost:{port}\nname={name}\nserver=Test battle\nversus={MODE == 'versus':d}\nplayers=2\nbattle={missions.index(MISSION)}\n"
+			)
 			(game.folder / "modkit/mods/multiplayer.ini").write_text("[multiplayer]\n" + settings)
 		play(host, guest)
 	finally:

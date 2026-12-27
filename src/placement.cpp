@@ -5,7 +5,7 @@
 #include <cmath>
 #include <vector>
 
-// Build of 18 December 2026, adv_game.
+// Builds of 27 and 18 December 2026, adv_game.
 namespace
 {
 	const size_t intereff_deployment = 0x1009; // u8
@@ -17,7 +17,10 @@ namespace
 	const size_t squad_direction     = 0x39c;  // u32
 	const size_t squad_cell          = 0x3a0;  // u32 cell, u32 kind
 	const size_t unit_vt_seated      = 0x350;  // void( unit, u8 )
-	const size_t human_seated        = 0x349f; // u8
+	size_t       human_seated()
+	{
+		return tactics_rva( 0x34af, 0x349f );
+	} // u8
 
 	struct squad
 	{
@@ -70,7 +73,7 @@ namespace
 		{
 			if ( gt->vehicle_kind( list->units[i] ) < 0 )
 			{
-				return at<uint8_t>( list->units[i], human_seated ) != 0;
+				return at<uint8_t>( list->units[i], human_seated() ) != 0;
 			}
 		}
 		return 0;

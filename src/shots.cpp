@@ -58,7 +58,7 @@ _shots_call_soldier:
 
 namespace
 {
-	// Build of 18 December 2026, and Steel Armor 5.81.
+	// Builds of 27 and 18 December 2026, and Steel Armor 5.81.
 	// void( shellphys, round*, u32 flags, float drawn_from[4] or null, unit* or null, u32 place ); Steel Armor: without the last two
 	const size_t   physics_vt_spawn = offset( 0x18, 0x14 );
 	const uint32_t spawn_tracer     = armor ? 0 : 4;
@@ -73,8 +73,8 @@ namespace
 	// Each call of the two functions that fire one round.
 	const char* calls_in = armor ? "basic_physic" : "adv_physic";
 #ifdef _WIN64
-	const size_t vehicle_calls[] = { 0x186071, 0x18956a }; // void( techn, weapon*, int, u64 )
-	const size_t soldier_calls[] = { 0x81bcb, 0xfed17 };   // void( human, u32 weapon, int, u32 )
+	const size_t vehicle_calls[][2] = { { 0x198b51, 0x19c04a }, { 0x186071, 0x18956a } }; // void( techn, weapon*, int, u64 )
+	const size_t soldier_calls[][2] = { { 0x8263b, 0x1096b7 }, { 0x81bcb, 0xfed17 } };    // void( human, u32 weapon, int, u32 )
 #else
 	const size_t vehicle_calls[] = { 0x20056, 0x55bde, 0x5c2af }; // edi techn, eax weapon*, stack u32, which it removes
 	const size_t soldier_calls[] = { 0x9747d, 0x97b1a };          // esi human, stack weapon*, which it removes
@@ -85,8 +85,11 @@ namespace
 	{
 		size_t weapons, size, shells;
 	};
-	const arms   of_vehicle          = { offset( 0x1d58, 0x1084 ), offset( 0x1e0, 0x170 ), offset( 0x1d40, 0x1074 ) };
-	const arms   of_soldier          = { offset( 0x4140, 0x1ab0 ), offset( 0x200, 0x180 ), offset( 0x4158, 0x1aa0 ) };
+	const arms of_vehicle = { offset( 0x1d58, 0x1084 ), offset( 0x1e0, 0x170 ), offset( 0x1d40, 0x1074 ) };
+	arms       of_soldier()
+	{
+		return { offset( 0x4150, 0x4140, 0x1ab0 ), offset( 0x200, 0x180 ), offset( 0x4168, 0x4158, 0x1aa0 ) };
+	}
 	const size_t array_count         = offset( 0xc, 8 );
 	const size_t weapon_description  = offset( 0x58, 0x50 );
 	const size_t weapon_loaded       = offset( 0xf8, 0x98 ); // u32 index of the shell
@@ -266,7 +269,7 @@ namespace
 		( ( void ( * )( void*, uint32_t, int, uint32_t ) )soldier_fires )( soldier, index, 1, first );
 #else
 		( void )first;
-		shots_call_soldier( soldier_fires, soldier, weapon_at( soldier, of_soldier, index ) );
+		shots_call_soldier( soldier_fires, soldier, weapon_at( soldier, of_soldier(), index ) );
 #endif
 	}
 
@@ -294,9 +297,9 @@ namespace
 		int   index   = -1;
 		if ( shooter && ( armor || !vehicle || !drawn ) ) // an aircraft's guns pass a point to draw from
 		{
-			index = man ? ( int )mans_weapon : weapon_of( shooter, vehicle ? of_vehicle : of_soldier, round );
+			index = man ? ( int )mans_weapon : weapon_of( shooter, vehicle ? of_vehicle : of_soldier(), round );
 		}
-		void* weapon = index >= 0 ? weapon_at( shooter, vehicle ? of_vehicle : of_soldier, ( uint32_t )index ) : nullptr;
+		void* weapon = index >= 0 ? weapon_at( shooter, vehicle ? of_vehicle : of_soldier(), ( uint32_t )index ) : nullptr;
 		if ( weapon && now == shots::host )
 		{
 			shot s = { orders::name_of( shooter ), ( uint8_t )index, ( uint8_t )at<uint32_t>( weapon, weapon_loaded ), ( flags & spawn_tracer ) != 0, {}, {}, at<float>( round, round_speed ), {}, {} };
@@ -336,7 +339,7 @@ namespace
 
 	void on_soldier( void* soldier, uint32_t index, uint32_t first )
 	{
-		void* weapon = weapon_at( soldier, of_soldier, index );
+		void* weapon = weapon_at( soldier, of_soldier(), index );
 		if ( weapon && now == shots::guest && !own( soldier ) )
 		{
 			at<uint32_t>( weapon, weapon_pending ) = 0;
@@ -371,10 +374,10 @@ namespace
 
 	void fire( const shot& s )
 	{
-		void*       unit    = orders::find( s.from );
-		bool        vehicle = unit && gt->vehicle_kind( unit ) >= 0;
-		const arms& a       = vehicle ? of_vehicle : of_soldier;
-		void*       weapon  = unit ? weapon_at( unit, a, s.weapon ) : nullptr;
+		void*      unit    = orders::find( s.from );
+		bool       vehicle = unit && gt->vehicle_kind( unit ) >= 0;
+		const arms a       = vehicle ? of_vehicle : of_soldier();
+		void*      weapon  = unit ? weapon_at( unit, a, s.weapon ) : nullptr;
 		if ( !weapon || s.shell >= at<uint32_t>( unit, a.shells + array_count ) )
 		{
 			++count_lost;
@@ -419,7 +422,8 @@ extern "C" void shots_on_vehicle( void* vehicle, void* weapon, uint32_t self )
 
 extern "C" void shots_on_soldier( void* soldier, void* weapon )
 {
-	on_soldier( soldier, ( uint32_t )( ( size_t )( ( char* )weapon - at<char*>( soldier, of_soldier.weapons ) ) / of_soldier.size ), 0 );
+	const arms a = of_soldier();
+	on_soldier( soldier, ( uint32_t )( ( size_t )( ( char* )weapon - at<char*>( soldier, a.weapons ) ) / a.size ), 0 );
 }
 #endif
 
@@ -432,6 +436,17 @@ bool shots::start( const gtm_api* api )
 		return spawn;
 	}
 	char* library = ( char* )gt->module( calls_in );
+#ifdef _WIN64
+	const int build = engine_dec27() ? 0 : 1;
+	for ( size_t site : vehicle_calls[build] )
+	{
+		vehicle_fires = gt->hook_call( library + site, ( void* )hook_vehicle );
+	}
+	for ( size_t site : soldier_calls[build] )
+	{
+		soldier_fires = gt->hook_call( library + site, ( void* )hook_soldier );
+	}
+#else
 	for ( size_t site : vehicle_calls )
 	{
 		vehicle_fires = gt->hook_call( library + site, ( void* )hook_vehicle );
@@ -440,6 +455,7 @@ bool shots::start( const gtm_api* api )
 	{
 		soldier_fires = gt->hook_call( library + site, ( void* )hook_soldier );
 	}
+#endif
 	spawn = gt->hook_vtable( at<void*>( physics, 0 ), physics_vt_spawn, ( void* )hook_spawn );
 	return vehicle_fires && soldier_fires && spawn;
 }

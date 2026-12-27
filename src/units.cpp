@@ -13,7 +13,10 @@ namespace
 	// vehicle: void( unit, float[4], float yaw, u8 use_place, u8 use_yaw, u8 0, u8 on_ground ); man: the first five. Steel Armor: both without the last one
 	const size_t unit_vt_place = offset( 0x88, 0x48 );
 	const size_t human_health  = offset( 0x7f8, 0x538 );
-	const size_t human_wound   = 0xe5130; // adv_physic: void( human, int kind, float severity, hit*, int )
+	size_t       human_wound()
+	{
+		return tactics_rva( 0xeee70, 0xe5130 );
+	} // adv_physic: void( human, int kind, float severity, hit*, int )
 
 	const size_t   unit_side          = offset( 0x820, 0x54c );
 	const size_t   unit_axes          = offset( 0x100, 0xb0 );    // float[3][4]: right, up, forward. The physics goes on from here
@@ -25,9 +28,12 @@ namespace
 	const uint32_t person = 0x52455355, computer = 0x4d454e45;    // "USER", "ENEM"
 	const size_t   techn_places = 0x2050;                         // place[], one for each man of the crew
 	const size_t   place_size   = 0x190;
-	const size_t   place_point  = 0x90;   // float[4]
-	const size_t   place_away   = 0xa0;   // u8: he goes to the point instead of his place, to fetch shells
-	const size_t   human_post   = 0x49cd; // u8: his gun does not need him, and he waits at a random spot behind it
+	const size_t   place_point  = 0x90; // float[4]
+	const size_t   place_away   = 0xa0; // u8: he goes to the point instead of his place, to fetch shells
+	size_t         human_post()
+	{
+		return tactics_rva( 0x4a7d, 0x49cd );
+	} // u8: his gun does not need him, and he waits at a random spot behind it
 
 	const gtm_api* gt;
 	int            corrected; // for the test
@@ -48,7 +54,7 @@ namespace
 
 	bool away( void* man, void* place )
 	{
-		return place && ( at<uint8_t>( place, place_away ) || at<uint8_t>( man, human_post ) );
+		return place && ( at<uint8_t>( place, place_away ) || at<uint8_t>( man, human_post() ) );
 	}
 
 	const float full_turn = 6.2831853f;
@@ -530,7 +536,7 @@ void units::test( const char* args, char* reply, size_t size )
 	else if ( !armor && man && !strncmp( args, "wound", 5 ) )
 	{
 		alignas( 16 ) static char hit[0x400];
-		( ( void ( * )( void*, int, float, void*, int ) )( ( char* )gt->module( "adv_physic" ) + human_wound ) )( man, ( int )a, b, hit, -1 );
+		( ( void ( * )( void*, int, float, void*, int ) )( ( char* )gt->module( "adv_physic" ) + human_wound() ) )( man, ( int )a, b, hit, -1 );
 	}
 	if ( man )
 	{

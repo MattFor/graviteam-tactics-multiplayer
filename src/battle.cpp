@@ -7,21 +7,45 @@
 #include <string_view>
 #include <windows.h>
 
-// Build of 18 December 2026, adv_opgame, and one function of Steel Armor 5.81.
+// Builds of 27 and 18 December 2026, adv_opgame, and one function of Steel Armor 5.81.
 namespace
 {
-	const size_t missions      = 0x6d60; // of opgame: mission[], and the count at + 0xc
-	const size_t mission_size  = 0xc18;
-	const size_t mission_name  = 0x9e6; // char[]: the file without its ending
-	const size_t mission_pack  = 0xba0;
-	const size_t find_in_pack  = 0x84cf0;  // u32( pack, char* name, char* folder, char* language ), -1 without it
-	const size_t text_name     = 0x1782e8; // the texts that the menu gives to it
-	const size_t text_folder   = 0x1782f8;
-	const size_t text_language = 0x1737f0;
-	const size_t unpack        = 0x1bac0;  // void*( pack, u32 )
-	const size_t unpack_free   = 0x1bb40;  // void( pack, void* )
-	const size_t start_battle  = 0x12cd30; // void( opgame, char* "*:*" )
-	const size_t text_all      = 0x177700;
+	const size_t missions     = 0x6d60; // of opgame: mission[], and the count at + 0xc
+	const size_t mission_size = 0xc18;
+	const size_t mission_name = 0x9e6; // char[]: the file without its ending
+	const size_t mission_pack = 0xba0;
+	size_t       find_in_pack()
+	{
+		return tactics_rva( 0x85f80, 0x84cf0 );
+	} // u32( pack, char* name, char* folder, char* language ), -1 without it
+	size_t text_name()
+	{
+		return tactics_rva( 0x179320, 0x1782e8 );
+	} // the texts that the menu gives to it
+	size_t text_folder()
+	{
+		return tactics_rva( 0x179330, 0x1782f8 );
+	}
+	size_t text_language()
+	{
+		return tactics_rva( 0x174830, 0x1737f0 );
+	}
+	size_t unpack()
+	{
+		return tactics_rva( 0x1c3a0, 0x1bac0 );
+	} // void*( pack, u32 )
+	size_t unpack_free()
+	{
+		return tactics_rva( 0x1c420, 0x1bb40 );
+	} // void( pack, void* )
+	size_t start_battle()
+	{
+		return tactics_rva( 0x12e010, 0x12cd30 );
+	} // void( opgame, char* "*:*" )
+	size_t text_all()
+	{
+		return tactics_rva( 0x17878c, 0x177700 );
+	}
 	const size_t most_bytes    = 16 << 20;
 	const char*  start_file    = armor ? "modkit\\multiplayer.mispack" : "data\\common\\shared\\config\\tacgame_image.cfgpack";
 	const size_t start_mission = 0x12e90; // Steel Armor: u8( opgame, char* file in the folder missions, u8 only_ask )
@@ -69,20 +93,20 @@ std::vector<uint8_t> battle::load( const gtm_api* gt, const char* mission )
 		{
 			continue;
 		}
-		uint32_t place = function<uint32_t( void*, char*, char*, char* )>( menu, find_in_pack )( pack, menu + text_name, menu + text_folder, menu + text_language );
+		uint32_t place = function<uint32_t( void*, char*, char*, char* )>( menu, find_in_pack() )( pack, menu + text_name(), menu + text_folder(), menu + text_language() );
 		if ( place == ~0u )
 		{
 			return {};
 		}
 		char*  table = at<char*>( pack, 0xa8 );
 		size_t size  = at<size_t>( table, ( at<uint32_t>( table, 8 ) + ( size_t )place * 16 ) * 8 + 0x50 );
-		void*  data  = size && size < most_bytes ? function<void*( void*, uint32_t )>( menu, unpack )( pack, place ) : nullptr;
+		void*  data  = size && size < most_bytes ? function<void*( void*, uint32_t )>( menu, unpack() )( pack, place ) : nullptr;
 		if ( !data )
 		{
 			return {};
 		}
 		std::vector<uint8_t> image( ( uint8_t* )data, ( uint8_t* )data + size );
-		function<void( void*, void* )>( menu, unpack_free )( pack, data );
+		function<void( void*, void* )>( menu, unpack_free() )( pack, data );
 		return image;
 	}
 	return {};
@@ -139,7 +163,7 @@ bool battle::begin( const gtm_api* gt, const std::vector<uint8_t>& image )
 	}
 	if ( good )
 	{
-		function<void( void*, char* )>( menu, start_battle )( opgame, menu + text_all );
+		function<void( void*, char* )>( menu, start_battle() )( opgame, menu + text_all() );
 	}
 	return good;
 }
