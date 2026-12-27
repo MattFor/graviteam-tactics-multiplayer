@@ -250,7 +250,7 @@ MODS = {
 		},
 	},
 }
-SERVER_TEXT = "Free mods for Graviteam Tactics: Mius-Front, Tunisia 1943 and Steel Armor: Blaze of War. Multiplayer with a live server list, direct control, minimap, cheats."
+SERVER_TEXT = "Free mods for Graviteam Tactics: Mius-Front, Tunisia 1943 and Steel Armor: Blaze of War. Multiplayer with a live server list, direct control, minimap, cheats, higher frame rate."
 
 
 def downloads(key):
