@@ -37,6 +37,7 @@ MOST_FOR_ONE = 16  # connections of one address, but not of the proxy
 MOST_BODY = 4096
 MOST_LIST = 65_536
 REQUEST_SECONDS = 5
+SEND_SECONDS = 120  # a film on a slow connection
 SILENT_SECONDS = 60
 
 now = time.monotonic  # the test has its own clock
@@ -56,7 +57,7 @@ KINDS = {
 	".js": "text/javascript",
 	".svg": "image/svg+xml",
 	".webp": "image/webp",
-	".avif": "image/avif",
+	".mp4": "video/mp4",
 	".jpg": "image/jpeg",
 	".txt": "text/plain",
 	".xml": "application/xml",
@@ -69,7 +70,7 @@ SITE = {
 # /minimap.html is the page /minimap, but Google asks for its own file by the full name
 for path in [path for path in SITE if path.endswith(".html") and not path.startswith("/google")]:
 	SITE[path.removesuffix(".html").replace("/index", "/")] = SITE.pop(path)
-POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
+POLICY = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
 POLICY += "form-action 'none'; frame-ancestors 'none'"
 GAMES = {"tunisia": "Tunisia 1943", "mius": "Mius-Front", "armor": "Steel Armor"}
 NOBODY = '<p class="none">No server is open now.</p>'
@@ -290,13 +291,13 @@ async def answer(reader, peer):
 	reads = method in ("GET", "HEAD")
 	if reads and path in SITE and path != "/":
 		allow("file", address, 120, 10)
-		return *SITE[path], method
+		return *SITE[path], method, headers.get("Range", "")
 	allow("request", address, 30, 10)
 
 	for name in [name for name, server in servers.items() if server["alive"] <= now() - SILENT_SECONDS]:
 		del servers[name]
 	if reads and path == "/" and path in SITE:
-		return *page(), method
+		return *page(), method, ""
 	match = re.fullmatch("/v1/servers(?:/([0-9a-f]{32})(/join)?)?", path)
 	if not match:
 		raise Refused(404, "no such page")
@@ -340,19 +341,29 @@ async def serve(reader, writer):
 				status, value = 431, {"error": "too large"}
 			except (ValueError, RecursionError, http.client.HTTPException):
 				status, value = 400, {"error": "wrong request"}
-			cache = "no-store"
-			method = None
-			if type(value) is tuple:
-				kind, body, method = value
-				cache = "no-cache" if kind.startswith("text/html") else "max-age=600"
-			elif type(value) is str:
-				kind, body = "text/plain", value.encode()
-			else:
-				kind, body = "application/json", encode(value)
+		cache = "no-store"
+		method = None
+		more = ""
+		if type(value) is tuple:
+			kind, body, method, part = value
+			cache = "no-cache" if kind.startswith("text/html") else "max-age=600"
+			more = "Accept-Ranges: bytes\r\n"
+			wanted = re.fullmatch("bytes=([0-9]{1,9})-([0-9]{0,9})", part)  # Safari plays no video without it
+			first, last = (int(wanted[1]), min(int(wanted[2] or len(body)), len(body) - 1)) if wanted else (1, 0)
+			if first <= last:
+				status = 206
+				more += f"Content-Range: bytes {first}-{last}/{len(body)}\r\n"
+				body = body[first : last + 1]
+		elif type(value) is str:
+			kind, body = "text/plain", value.encode()
+		else:
+			kind, body = "application/json", encode(value)
+		# slow downloads get at most half of the connections, so the server list always answers
+		async with asyncio.timeout(SEND_SECONDS if len(connections) <= MOST_CONNECTIONS // 2 else REQUEST_SECONDS):
 			writer.write(
 				f"HTTP/1.1 {status} {http.client.responses[status]}\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\n"
 				f"Cache-Control: {cache}\r\nContent-Security-Policy: {POLICY}\r\nX-Content-Type-Options: nosniff\r\n"
-				"Connection: close\r\n\r\n".encode()
+				f"{more}Connection: close\r\n\r\n".encode()
 				+ (b"" if method == "HEAD" else body)
 			)
 			writer.close()

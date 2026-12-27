@@ -4,7 +4,7 @@
 Usage: hub/build-site [--check]
 
 --check writes nothing and fails if a page in hub/site is not what this script writes. The pictures of a mod are
-hub/site/MOD-NAME.webp (1600x900) and hub/site/MOD-NAME-960.webp (960x540), and the same with .avif for a short film.
+hub/site/MOD-NAME.webp (1600x900) and hub/site/MOD-NAME-960.webp (960x540), and the same with .mp4 for a short film.
 """
 
 import json
@@ -43,8 +43,8 @@ def keys(*names):
 	return " ".join(f"<kbd>{escape(name)}</kbd>" for name in names)
 
 
-# pictures that also exist as a short film (.avif); the .webp is for browsers that ask for less motion, and for links
-MOVING = {"multiplayer-duel", "direct-control-fire", "minimap-drive", "cheat-menu-rapid-fire"}
+# pictures that also exist as a short film (.mp4), which gallery.js plays over them
+MOVING = {"multiplayer-duel", "multiplayer-battle", "direct-control-fire", "minimap-drive", "cheat-menu-rapid-fire"}
 
 # name, one line for lists and search results, the pictures (name, what it shows), the sections of the page
 MODS = {
@@ -77,11 +77,11 @@ MODS = {
 		"text": "Battles over the internet for 2 to 8 players, together against the computer or against each other. All players place their squads at the same time, and each player commands separate platoons.",
 		"pictures": {
 			"duel": "Two players drive at each other. Left: the view of the first player. Right: the view of the second player",
+			"battle": "Each player drives in his own platoon, and all tanks fight. Both players see the same shots and hits",
 			"menu": "The main menu of Tunisia 1943 with the line MULTIPLAYER",
 			"servers": "The list of servers and the settings of a new server",
 			"lobby": "The lobby with two players before a battle",
 			"deployment": "Two players place their squads at the same time",
-			"battle": "A tank under Direct Control in a battle with another player",
 			"steel-armor": "The main menu of Steel Armor with the line MULTIPLAYER and its page",
 		},
 		"sections": {
@@ -242,10 +242,8 @@ def gallery(key, large):
 	for i, (name, text) in enumerate(mod["pictures"].items()):
 		lazy = "" if large and i == 0 else ' loading="lazy"'
 		full = f"/{key}-{name}.webp"
-		picture = f'<img src="/{key}-{name}-960.webp" srcset="/{key}-{name}-960.webp 960w, {full} 1600w" sizes="{sizes}" width="1600" height="900"{lazy} alt="{escape(text)}" />'
-		if f"{key}-{name}" in MOVING:
-			picture = f'<picture><source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="/{key}-{name}-960.avif 960w, /{key}-{name}.avif 1600w" sizes="{sizes}" />{picture}</picture>'
-		picture = f'<a href="{full}">{picture}</a>'
+		film = f' data-film="/{key}-{name}"' if f"{key}-{name}" in MOVING else ""
+		picture = f'<a href="{full}"><img src="/{key}-{name}-960.webp" srcset="/{key}-{name}-960.webp 960w, {full} 1600w" sizes="{sizes}" width="1600" height="900"{lazy}{film} alt="{escape(text)}" /></a>'
 		figures.append(f"<figure>{picture}<figcaption>{escape(text)}</figcaption></figure>" if large else picture)
 	strip = "\n\t\t\t\t\t\t".join(figures)
 	return f'''<div class="gallery">
@@ -460,7 +458,7 @@ def main():
 		f"{key}-{name}{end}"
 		for key, mod in MODS.items()
 		for name in mod["pictures"]
-		for end in (".webp", "-960.webp", *((".avif", "-960.avif") if f"{key}-{name}" in MOVING else ()))
+		for end in (".webp", "-960.webp", *((".mp4", "-960.mp4") if f"{key}-{name}" in MOVING else ()))
 		if not (SITE / f"{key}-{name}{end}").is_file()
 	]
 	if "--check" in sys.argv:

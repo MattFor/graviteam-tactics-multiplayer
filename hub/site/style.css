@@ -280,6 +280,17 @@ figcaption {
 	pointer-events: none;
 }
 
+.turn .hold {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	width: auto;
+	height: auto;
+	padding: 0.15rem 0.6rem;
+	font: inherit;
+	font-size: 0.9375rem;
+}
+
 .turn button,
 .turn span,
 .close {
@@ -320,6 +331,18 @@ figcaption {
 	cursor: zoom-in;
 }
 
+.strip a,
+.viewer figure {
+	position: relative;
+}
+
+.strip video {
+	position: absolute;
+	inset: 0 0 auto;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+}
+
 .strip :focus-visible,
 .turn :focus-visible {
 	outline-offset: -3px;
@@ -342,7 +365,7 @@ figcaption {
 }
 
 @media (min-width: 44rem) {
-	.viewer .turn button {
+	.viewer .turn button:not(.hold) {
 		width: 3.5rem;
 		height: 6rem;
 		font-size: 3rem;

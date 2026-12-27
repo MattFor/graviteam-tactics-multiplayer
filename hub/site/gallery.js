@@ -1,5 +1,36 @@
 // Puts buttons and a counter over each strip of pictures, and opens a large view after a click on a picture.
 // Without this script the strip still scrolls, and a click opens the picture file.
+
+// A picture with data-film is a short film: it plays over the picture while more than half of it is on the screen.
+let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const watch = new IntersectionObserver(
+	(changes) => {
+		for (const { target, isIntersecting } of changes) {
+			let film = target.parentElement.querySelector("video");
+			if (!isIntersecting || paused) {
+				film?.pause();
+				continue;
+			}
+			if (!film) {
+				film = document.createElement("video");
+				film.muted = film.loop = film.playsInline = true;
+				film.ariaHidden = "true";
+				film.src = `${target.dataset.film}${target.clientWidth * Math.min(devicePixelRatio, 2) > 1400 ? "" : "-960"}.mp4`;
+				target.after(film);
+			}
+			film.play().catch(() => {}); // the picture below stays when the browser cannot play it
+		}
+	},
+	{ threshold: 0.5 },
+);
+
+function films(part) {
+	for (const picture of part.querySelectorAll("[data-film]")) {
+		watch.unobserve(picture);
+		watch.observe(picture);
+	}
+}
+
 function control(box) {
 	const strip = box.querySelector(".strip");
 	const total = strip.children.length;
@@ -37,8 +68,20 @@ function control(box) {
 		place,
 		button("\u203a", `Next picture: ${name}`, () => step(1)),
 	);
+	if (strip.querySelector("[data-film]")) {
+		const hold = button(paused ? "Play" : "Pause", "Play or pause the films", () => {
+			paused = !paused;
+			for (const other of document.querySelectorAll(".hold")) {
+				other.textContent = paused ? "Play" : "Pause";
+			}
+			films(box);
+		});
+		hold.className = "hold";
+		bar.append(hold);
+	}
 	box.append(bar);
 	show();
+	films(box);
 	return { step, jump, at: () => at };
 }
 
@@ -62,14 +105,10 @@ function enlarge(small, name, links, first) {
 	strip.setAttribute("aria-label", name);
 	for (const link of links) {
 		const figure = document.createElement("figure");
-		const picture = link.firstElementChild.cloneNode(true);
+		const picture = link.firstElementChild.cloneNode();
 		const caption = document.createElement("figcaption");
-		for (const part of [picture, ...picture.children]) {
-			if (part.sizes) {
-				part.sizes = "100vw";
-			}
-		}
-		caption.textContent = link.querySelector("img").alt;
+		picture.sizes = "100vw";
+		caption.textContent = picture.alt;
 		figure.append(picture, caption);
 		strip.append(figure);
 	}
@@ -90,7 +129,11 @@ function enlarge(small, name, links, first) {
 	viewer.addEventListener("close", () => {
 		small.jump(large.at());
 		viewer.remove();
+		films(document);
 	});
+	for (const film of document.querySelectorAll("video")) {
+		film.pause();
+	}
 	document.body.append(viewer);
 	viewer.showModal();
 	large.jump(first);

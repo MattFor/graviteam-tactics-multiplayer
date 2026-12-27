@@ -117,6 +117,9 @@ files = [hub.ask("GET", f"/{name}", address="6.6.6.6")[0] for name in asked]
 check("the web page has its files and no others", files == [200] * 7 + [404] * 5)
 heads = [hub.ask("HEAD", path, address="6.6.6.6") for path in ("/", "/style.css")]
 check("HEAD works for the web page", heads == [(200, ""), (200, "")])
+style = (HUB / "site/style.css").read_text()
+parts = [hub.ask("GET", "/style.css", address="6.6.6.6", headers={"Range": f"bytes={part}"}) for part in ("0-1", "5-9999999", "9999999-", "9-5", "x")]
+check("a part of a file", parts == [(206, style[:2]), (206, style[5:]), *[(200, style)] * 3])
 check("the pages are what hub/build-site writes", subprocess.run([HUB / "build-site", "--check"], check=False).returncode == 0)
 page += "".join(hub.ask("GET", f"/{name}", address="6.6.6.6")[1] for name in ("modkit", "multiplayer", "direct-control", "minimap", "cheat-menu"))
 check("the web pages never say you", not re.search(r"\b(you|your|yours|yourself)\b", page, re.IGNORECASE))
