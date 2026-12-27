@@ -18,8 +18,9 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 4)
 endif()
 
 add_library(multiplayer SHARED
-	src/battle.cpp src/hub-client.cpp src/lobby.cpp src/menu-line.cpp src/multiplayer.cpp src/net.cpp src/orders.cpp src/page.cpp src/placement.cpp src/play.cpp
+	src/battle.cpp src/hub-client.cpp src/lobby.cpp src/multiplayer.cpp src/net.cpp src/orders.cpp src/page.cpp src/placement.cpp src/play.cpp
 	src/session.cpp src/units.cpp third_party/monocypher/monocypher.c)
+target_sources(multiplayer PRIVATE $<IF:$<EQUAL:${CMAKE_SIZEOF_VOID_P},4>,src/menu-line-armor.cpp,src/menu-line.cpp>)
 set_source_files_properties(third_party/monocypher/monocypher.c PROPERTIES LANGUAGE CXX)
 target_link_libraries(multiplayer PRIVATE ws2_32 bcrypt winhttp)
 

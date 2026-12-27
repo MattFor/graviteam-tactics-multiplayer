@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Steel Armor: Blaze of War. Players fight its missions together or against each other, with tanks and soldiers under
+  Direct Control. The server list is in its main menu too. Tested with two players on Linux.
+
 ## [1.3.0] - 21:41 CET 26-12-2026
 
 ### Changed

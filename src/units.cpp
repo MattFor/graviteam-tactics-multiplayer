@@ -9,17 +9,18 @@
 
 namespace
 {
-	const size_t unit_vt_place = 0x88; // vehicle: void( unit, float[4], float yaw, u8 use_place, u8 use_yaw, u8 0, u8 on_ground ); man: the first five
-	const size_t human_health  = 0x7f8;
+	// vehicle: void( unit, float[4], float yaw, u8 use_place, u8 use_yaw, u8 0, u8 on_ground ); man: the first five. Steel Armor: both without the last one
+	const size_t unit_vt_place = offset( 0x88, 0x48 );
+	const size_t human_health  = offset( 0x7f8, 0x538 );
 	const size_t human_wound   = 0xe5130; // adv_physic: void( human, int kind, float severity, hit*, int )
 
-	const size_t   unit_side          = 0x820;
-	const size_t   unit_speed         = 0x1e0;                 // float[8]: along the axes, and around them
-	const size_t   techn_roll_speed   = 0x3840;                // float m/s
-	const size_t   divisions_vt_squad = 0x58;                  // squad*( divisions, u32 code )
-	const size_t   squad_commander    = 0x38c;                 // four letters
-	const uint32_t person = 0x52455355, computer = 0x4d454e45; // "USER", "ENEM"
-	const size_t   techn_places = 0x2050;                      // place[], one for each man of the crew
+	const size_t   unit_side          = offset( 0x820, 0x54c );
+	const size_t   unit_speed         = 0x1e0;                    // float[8]: along the axes, and around them
+	const size_t   techn_roll_speed   = offset( 0x3840, 0x1270 ); // float m/s
+	const size_t   divisions_vt_squad = offset( 0x58, 0x30 );     // squad*( divisions, u32 code )
+	const size_t   squad_commander    = offset( 0x38c, 0x2a8 );   // four letters
+	const uint32_t person = 0x52455355, computer = 0x4d454e45;    // "USER", "ENEM"
+	const size_t   techn_places = 0x2050;                         // place[], one for each man of the crew
 	const size_t   place_size   = 0x190;
 	const size_t   place_point  = 0x90;   // float[4]
 	const size_t   place_away   = 0xa0;   // u8: he goes to the point instead of his place, to fetch shells
@@ -34,11 +35,11 @@ namespace
 		return *( T* )( ( char* )object + offset );
 	}
 
-	// The place of a man at a gun, or nullptr. He keeps it while he is away from the gun.
+	// The place of a man at a gun, or nullptr. He keeps it while he is away from the gun. In Steel Armor he never is.
 	void* place_at_gun( void* man )
 	{
 		void* gun  = gt->vehicle_of( man );
-		int   seat = gun && gt->vehicle_kind( gun ) == GTM_GUN ? gt->vehicle_seat( man ) : -1;
+		int   seat = !armor && gun && gt->vehicle_kind( gun ) == GTM_GUN ? gt->vehicle_seat( man ) : -1;
 		return seat >= 0 ? at<char*>( gun, techn_places ) + seat * place_size : nullptr;
 	}
 
@@ -55,7 +56,7 @@ void units::start( const gtm_api* api )
 
 uint32_t units::platoon( uint32_t code )
 {
-	return code >> 8 & 0xfffff;
+	return armor ? code >> 5 & 0x3ffffff : code >> 8 & 0xfffff;
 }
 
 uint32_t units::side( void* unit )
@@ -102,15 +103,13 @@ void units::place( void* unit, const float position[3], float yaw )
 	float               speed[8], roll = 0;
 	bool                car = gt->vehicle_kind( unit ) >= 0;
 	memcpy( speed, &at<float>( unit, unit_speed ), sizeof speed );
-	roll = car ? at<float>( unit, techn_roll_speed ) : 0;
-	if ( sizeof( void* ) == 4 && !car ) // a 32-bit function removes its own arguments, so their number must fit
-	{
-		at<void( ENGINE* )( void*, float*, float, char, char )>( at<void*>( unit, 0 ), unit_vt_place )( unit, point, yaw, 1, 1 );
-	}
-	else
-	{
-		at<void( ENGINE* )( void*, float*, float, char, char, char, char )>( at<void*>( unit, 0 ), unit_vt_place )( unit, point, yaw, 1, 1, 0, 1 );
-	}
+	roll        = car ? at<float>( unit, techn_roll_speed ) : 0;
+	void* place = at<void*>( at<void*>( unit, 0 ), unit_vt_place );
+#ifdef _WIN64
+	( ( void ( * )( void*, float*, float, char, char, char, char ) )place )( unit, point, yaw, 1, 1, 0, 1 );
+#else // these functions remove their own arguments, so the number must fit
+	( ( void( ENGINE* )( void*, float*, float, char, char, char ) )place )( unit, point, yaw, 1, 1, 0 );
+#endif
 	// the engine stops a unit that it puts somewhere: a small correction must not
 	memcpy( &at<float>( unit, unit_speed ), speed, sizeof speed );
 	if ( car )
@@ -122,7 +121,7 @@ void units::place( void* unit, const float position[3], float yaw )
 	{
 		if ( seat.soldier ) // the engine moves the crew of a vehicle with it, but not that of a gun
 		{
-			place( seat.soldier, position, yaw );
+			units::place( seat.soldier, position, yaw );
 		}
 	}
 }
@@ -404,7 +403,7 @@ void units::test( const char* args, char* reply, size_t size )
 	{
 		at<float>( man, human_health ) = a;
 	}
-	else if ( man && !strncmp( args, "wound", 5 ) )
+	else if ( !armor && man && !strncmp( args, "wound", 5 ) )
 	{
 		alignas( 16 ) static char hit[0x400];
 		( ( void ( * )( void*, int, float, void*, int ) )( ( char* )gt->module( "adv_physic" ) + human_wound ) )( man, ( int )a, b, hit, -1 );
@@ -412,7 +411,7 @@ void units::test( const char* args, char* reply, size_t size )
 	if ( man )
 	{
 		gt->soldier_state( man, &s );
-		snprintf( reply, size, "pos %.2f %.2f %.2f yaw %.3f health %.3f alive %d on foot %d able %d state %u", ( double )s.position[0], ( double )s.position[1], ( double )s.position[2], ( double )s.yaw, ( double )s.health, s.alive, s.on_foot, s.able, at<uint32_t>( man, 0x740 ) );
+		snprintf( reply, size, "pos %.2f %.2f %.2f yaw %.3f health %.3f alive %d on foot %d able %d state %u", ( double )s.position[0], ( double )s.position[1], ( double )s.position[2], ( double )s.yaw, ( double )s.health, s.alive, s.on_foot, s.able, armor ? 0 : at<uint32_t>( man, 0x740 ) );
 		return;
 	}
 	gt->vehicle_state( car, &v );

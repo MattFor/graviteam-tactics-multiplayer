@@ -9,6 +9,7 @@ namespace units
 {
 	void start( const gtm_api* api );
 
+	// What one player commands. A mission of Steel Armor can have a single platoon, so there it is the squad: a tank with its crew.
 	uint32_t platoon( uint32_t code );
 	uint32_t side( void* unit );
 	bool     close( void* man, void* vehicle ); // he can get in

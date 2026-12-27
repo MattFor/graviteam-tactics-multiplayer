@@ -1,5 +1,6 @@
 // Graviteam Tactics Multiplayer: the menu process shows the servers, the battle process plays.
 #include "battle.h"
+#include "engine.h"
 #include "lobby.h"
 #include "menu-line.h"
 #include "orders.h"
@@ -68,11 +69,6 @@ extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 		api->log( "multiplayer: this mod needs the modkit 1.3.0 or later" );
 		return 1;
 	}
-#ifndef _WIN64
-	// shortcut: every engine offset of this mod is of the 64-bit engine, remove this once the 32-bit ones are in
-	api->log( "multiplayer: this mod does not know the 32-bit engine yet" );
-	return 1;
-#endif
 	gt = api;
 	static session s;
 	units::start( gt );
@@ -81,7 +77,7 @@ extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 	{
 		play::start( gt, s );
 	}
-	else if ( !strstr( GetCommandLineA(), "tacgame" ) )
+	else if ( armor ? strstr( GetCommandLineA(), "topgame" ) != nullptr : !strstr( GetCommandLineA(), "tacgame" ) ) // Steel Armor starts its menu as a second process
 	{
 		gt->add_command( "lobby", "the page in the menu, for tests: lobby | lobby press LABEL", page_command, nullptr );
 		lobby::start( gt );

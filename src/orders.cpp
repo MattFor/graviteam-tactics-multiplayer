@@ -4,16 +4,17 @@
 #include <iterator>
 #include <windows.h>
 
-// Build of 18 December 2026. The modkit switches itself off on another build, and then no mod runs.
+// Build of 18 December 2026, and Steel Armor 5.81. The modkit switches itself off on another build, and then no mod runs.
 namespace
 {
-	const size_t intereff_formation = 0x2f8;
-	const size_t formation_vt_order = 0x80; // int ( formation, order*, list*, extra*, queued, -1 ): the way of all orders
-	const size_t object_uid         = 0x70;
-	const size_t object_vt_code     = 0x2a0; // uint32 ( object )
-	const size_t unit_side          = 0x820;
+	const size_t intereff_formation = offset( 0x2f8, 0x24c );
+	const size_t formation_vt_order = offset( 0x80, 0x40 ); // int ( formation, order*, list*, extra*, queued, -1 ): the way of all orders. Steel Armor: without the -1
+	const size_t object_uid         = offset( 0x70, 0x5c );
+	const size_t object_vt_code     = offset( 0x2a0, 0x14c ); // uint32 ( object )
+	const size_t unit_side          = offset( 0x820, 0x54c );
+	const size_t interface_code[]   = { 0x7ecd0, 0xc5000 }; // Steel Armor, adv_game: the map and the panels
 
-	struct engine_order
+	struct alignas( 16 ) engine_order
 	{
 		float    place[4], direction[4];
 		void*    target;
@@ -26,7 +27,15 @@ namespace
 		uint32_t room, count;
 	};
 
+#ifdef _WIN64
 	using order_fn = int( ENGINE* )( void*, engine_order*, engine_list*, uint32_t*, char, int );
+	#define LAST , int last
+	#define GIVE_LAST( value ) , value
+#else
+	using order_fn = int( ENGINE* )( void*, engine_order*, engine_list*, uint32_t*, char );
+	#define LAST
+	#define GIVE_LAST( value )
+#endif
 
 	const gtm_api*   gt;
 	orders::given_fn given;
@@ -41,12 +50,17 @@ namespace
 
 	bool from_interface( void* code )
 	{
+		if ( armor )
+		{
+			size_t from = ( size_t )( ( char* )code - ( char* )gt->module( "adv_game" ) );
+			return from >= interface_code[0] && from < interface_code[1];
+		}
 		HMODULE library = nullptr;
 		GetModuleHandleExA( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, ( const char* )code, &library );
 		return library && library == GetModuleHandleA( "adv_interf.codelib" );
 	}
 
-	int ENGINE on_order( void* formation, engine_order* what, engine_list* who, uint32_t* extra, char queued, int last )
+	int ENGINE on_order( void* formation, engine_order* what, engine_list* who, uint32_t* extra, char queued LAST )
 	{
 		orders::order o = {};
 		if ( !depth && who->count && who->count <= orders::max_units )
@@ -66,7 +80,7 @@ namespace
 			}
 		}
 		++depth;
-		int result = original( formation, what, who, extra, queued, last );
+		int result = original( formation, what, who, extra, queued GIVE_LAST( last ) );
 		--depth;
 		return result;
 	}
@@ -177,12 +191,12 @@ bool orders::carry_out( const order& o )
 	what.target     = o.target.uid ? find( o.target ) : nullptr;
 	what.type       = o.type;
 	engine_list who = { units, o.count, o.count };
-	uint32_t    extra[5];
+	uint32_t    extra[extras];
 	memcpy( extra, o.extra, sizeof extra );
 	++depth;
-	int result = original( at<void*>( intereff, intereff_formation ), &what, &who, o.has_extra ? extra : nullptr, ( char )o.queued, -1 );
+	int result = original( at<void*>( intereff, intereff_formation ), &what, &who, o.has_extra ? extra : nullptr, ( char )o.queued GIVE_LAST( -1 ) );
 	--depth;
-	return result != -1;
+	return armor || result != -1; // Steel Armor has -1 also for an order that only sets a mark
 }
 
 uint32_t orders::fingerprint( int* count )

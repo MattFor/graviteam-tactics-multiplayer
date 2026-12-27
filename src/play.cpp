@@ -26,14 +26,21 @@ namespace
 		spot       // everybody: where a squad stands in the deployment
 	};
 
-	const size_t timer_vt_pause   = 0x28; // void( ctrltimer, u8 )
-	const size_t timer_paused     = 0x298;
-	const size_t pause_key_code[] = { 0x43d70, 0x43fe0 }; // adv_interf: what the pause key does
-	const size_t gamespec_side    = 0x260;
-	const size_t gamespec_vt_pace = 0xa0;  // void( gamespec, int ): 0 is normal speed
-	const size_t trigman_end_in   = 0x2a8; // float seconds, -1 without an end in sight
-	const size_t trigman_over     = 0xf51; // u8
-	const size_t window_goes_on   = 0x2a9; // u8, the engine's option lost_fwork: work while another window is in front
+	const size_t timer_vt_pause   = offset( 0x28, 0x1c ); // void( ctrltimer, u8 )
+	const size_t timer_paused     = offset( 0x298, 0x110 );
+	const char*  pause_key_in     = armor ? "adv_game" : "adv_interf";
+	const size_t pause_key_code[] = { offset( 0x43d70, 0xb0410 ), offset( 0x43fe0, 0xb055a ) }; // what the pause key does
+	const size_t do_pause         = 0xb03e0;                                                    // Steel Armor, adv_game: void( intereff, void*, float[3] ), the pause key as long as the last number is below 0
+	const size_t gamespec_side    = offset( 0x260, 0x274 );                                     // and the enemy's
+	const size_t gamespec_vt_pace = offset( 0xa0, 0x64 );                                       // void( gamespec, int ): 0 is normal speed
+	const size_t trigman_end_in   = offset( 0x2a8, 0x2e30 );                                    // float seconds, -1 without an end in sight
+	const size_t trigman_over     = offset( 0xf51, 0x2e6c );                                    // u8
+	const size_t window_goes_on   = offset( 0x2a9, 0x12b );                                     // u8, the engine's option lost_fwork: work while another window is in front
+	const size_t cocpits_tank     = 0x1e0;                                                      // Steel Armor, u32: the player sits in this one of the tanks
+	const size_t cocpits_tanks    = 0x208;                                                      // tank[], and the count at + 8
+	const size_t tank_size        = 0x7b0;
+	const size_t tank_techn       = 0x50;
+	const size_t cocpits_vt_sit   = 0x18; // void( cocpits, u32 )
 	const int    most_platoons    = 256;
 
 	const gtm_api* gt;
@@ -46,6 +53,7 @@ namespace
 	bool           ended;       // host: told the others. Guest: may end
 	bool           allowed;     // the engine may change the pause now
 	bool           waiting;     // guest: said that he is ready
+	bool           seated;      // Steel Armor: this player is in a tank of his own
 	unsigned       waits_since; // host: since he is ready
 	uint32_t       sides[2];    // of the engine, in the order of player::side
 	unsigned       last_places, last_deploy, last_steer, last_damage, last_seen[session::most], joining /* since when the guest tries */, last_held;
@@ -166,7 +174,11 @@ namespace
 			extra = r.get<uint32_t>();
 		}
 		// what the interface can give: the shape, the density and the rows of a formation, and ten marks
-		o.extra[0] = 0, o.extra[1] = std::min( o.extra[1], 2u ), o.extra[2] = std::min( o.extra[2], 2u ), o.extra[3] = std::clamp( o.extra[3], 1u, 3u ), o.extra[4] &= 0x100003ff;
+		o.extra[0] = 0, o.extra[1] = std::min( o.extra[1], 2u ), o.extra[2] = std::min( o.extra[2], 2u ), o.extra[3] = std::clamp( o.extra[3], 1u, 3u ), o.extra[4] &= armor ? 0x01010101 : 0x100003ff;
+		for ( int i = 5; i < orders::extras; ++i )
+		{
+			o.extra[i] &= 0x01010101;
+		}
 		float area[4];
 		if ( !gt->battle_area( area ) )
 		{
@@ -231,12 +243,22 @@ namespace
 	void pause( bool on_now )
 	{
 		void* timer = gt->find( "i_ctrltimer", "ctrltimer" );
-		if ( timer && engine_pause )
+		if ( !timer || !engine_pause )
 		{
-			allowed = true;
-			engine_pause( timer, on_now );
-			allowed = false;
+			return;
 		}
+		allowed = true;
+		if ( armor && set_up && ( at<uint8_t>( timer, timer_paused ) != 0 ) != on_now )
+		{
+			// more than the timer changes with it: the sound, and at the first time the start of the mission
+			float pressed[3] = { 0, 0, -1 };
+			( ( void ( * )( void*, void*, float* ) )( ( char* )gt->module( pause_key_in ) + do_pause ) )( gt->find( "i_intereff", "intereff" ), nullptr, pressed );
+		}
+		else
+		{
+			engine_pause( timer, on_now );
+		}
+		allowed = false;
 	}
 
 	void tell_run( bool runs )
@@ -313,7 +335,7 @@ namespace
 	void ENGINE on_pause( void* timer, char wanted )
 	{
 		// the mission's script starts and stops the time too: only the key of a player says that he is ready
-		size_t from   = ( size_t )( ( char* )__builtin_return_address( 0 ) - ( char* )GetModuleHandleA( "adv_interf.codelib" ) );
+		size_t from   = ( size_t )( ( char* )__builtin_return_address( 0 ) - ( char* )gt->module( pause_key_in ) );
 		bool   by_key = from >= pause_key_code[0] && from < pause_key_code[1];
 		if ( allowed || !on || !set_up || finished() )
 		{
@@ -441,12 +463,59 @@ namespace
 		}
 	}
 
+	// Steel Armor puts each player into the same tank of the mission: this one goes on to his own. False: nobody has a tank yet.
+	bool own_tank()
+	{
+		void*    cocpits = gt->find( "i_cocpits", "cocpits" );
+		uint32_t count = cocpits ? at<uint32_t>( cocpits, cocpits_tanks + 8 ) : 0, now = cocpits ? at<uint32_t>( cocpits, cocpits_tank ) : 0;
+		if ( now >= count )
+		{
+			return false;
+		}
+		for ( uint32_t k = 0; k < count; ++k )
+		{
+			uint32_t i = ( now + k ) % count;
+			if ( owner_of( orders::name_of( at<void*>( at<char*>( cocpits, cocpits_tanks ) + i * tank_size, tank_techn ) ) ) == s.me )
+			{
+				at<void( ENGINE* )( void*, uint32_t )>( at<void*>( cocpits, 0 ), cocpits_vt_sit )( cocpits, i );
+				break;
+			}
+		}
+		return true;
+	}
+
 	// ---- messages
 
 	// The own player is 0 for the modkit, so the host gets the free number on the PC of a guest.
 	int hand_of( int who )
 	{
 		return who ? who : s.me;
+	}
+
+	// Steel Armor: a tank gun loads for many seconds, and here it can be ready a moment later than on the player's PC. So
+	// this PC pulls the trigger until the shell leaves the gun, for 2 seconds at most.
+	void until_it_fires( int who, gtm_hand& h )
+	{
+		static struct
+		{
+			unsigned time; // of the pull, 0 without one
+			bool     down;
+			int      shots;
+		} pulls[session::most];
+		auto&             pull = pulls[who];
+		gtm_vehicle_state car;
+		if ( !h.vehicle || gt->vehicle_state( h.vehicle, &car ) )
+		{
+			pull = {};
+			return;
+		}
+		if ( h.drive.fire && !pull.down )
+		{
+			pull.time = GetTickCount() | 1, pull.shots = car.shots;
+		}
+		pull.down    = h.drive.fire;
+		pull.time    = car.shots == pull.shots && GetTickCount() - pull.time < 2000 ? pull.time : 0;
+		h.drive.fire = pull.down || pull.time;
 	}
 
 	bool steered( int who, reader& r )
@@ -471,6 +540,10 @@ namespace
 		if ( ride.uid && ( !h.ride || !h.rider || units::side( h.ride ) != sides[s.players[who].side] || !units::close( h.rider, h.ride ) ) )
 		{
 			h.rider = nullptr;
+		}
+		if ( armor )
+		{
+			until_it_fires( who, h );
 		}
 		gt->hand_set( hand_of( who ), &h );
 		return true;
@@ -610,6 +683,7 @@ namespace
 					platoons[i].platoon = r.get<uint32_t>(), platoons[i].owner = r.get<uint8_t>();
 				}
 				platoon_count = r.done() ? count : 0;
+				seated        = false;
 				break;
 			}
 			case run:
@@ -750,7 +824,7 @@ namespace
 		{
 			share_out();
 			net_host( link, s.server, s.password, session::most - 1 );
-			note( "Place the units, then start the battle" );
+			note( armor ? "Waiting for the other players" : "Place the units, then start the battle" );
 		}
 		else
 		{
@@ -883,6 +957,7 @@ namespace
 		{
 			return;
 		}
+		seated        = seated || !armor || ( platoon_count && own_tank() );
 		unsigned time = GetTickCount();
 		deploy( time );
 		s.host ? host_frame( time ) : ( void )0;

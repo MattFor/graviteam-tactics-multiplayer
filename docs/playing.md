@@ -13,6 +13,15 @@ host's state several times in a second. If the host leaves, each player goes on 
 - The battle goes on while another window is in front of the game.
   In the menu the server stays open.
 
+## Steel Armor
+
+- All players need Steel Armor. It does not play together with the tactics games.
+- There is no deployment. The time runs when all players have pressed the pause key.
+- Each player commands whole tanks with their crews, and starts in one of his own.
+- Drive and fire with Direct Control. The seats of the crew work in the player's own game only: a guest who drives from
+  the driver's seat is moved back.
+- The keys of the game, such as `Esc` and `Pause`, work again after Direct Control has released the unit.
+
 ## No connection
 
 The mod finds the public address of both players and opens a way through their routers. There is no server in between,

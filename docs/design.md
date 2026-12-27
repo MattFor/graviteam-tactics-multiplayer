@@ -59,6 +59,23 @@ a second version of the list that the game does not use. The mod loads it over t
 moves the lines of the list closer together (`src/menu-line.cpp`). When the list is not the known one, the menu stays as
 it is, and the page opens with `Insert` only.
 
+## Steel Armor
+
+Steel Armor: Blaze of War has the 32-bit engine of 2015. `offset( tactics, steel_armor )` in the sources holds the two
+places of one field. The protocol is the same, and the hub keeps the games apart.
+
+- **Units**: a mission can have one platoon only, so each squad has an owner: a tank with its crew.
+- **Start**: there is no deployment. The time runs when all players have pressed the pause key.
+- **Tank**: the game puts the player into the first tank of the mission. The mod moves each player into one of his own.
+- **Other side**: the mission file is not packed. The mod writes a copy with the two sides changed over to
+  `modkit\multiplayer.mispack` and starts that one. The copy comes from the game's own file, never from
+  the network.
+- **Steering**: only Direct Control goes to the other players. What a player does from a seat of the crew stays in his
+  own game: the host's places and damage reach the guests, but the corrections pull the tank of a guest back.
+- **Shots**: a gun loads for many seconds, and it can be ready later in the host's game. The host holds the trigger for
+  up to 2 seconds, until the shell leaves the gun.
+- **Menu**: the spare list is the page `first` (`src/menu-line-armor.cpp`).
+
 # Protocol, version 1
 
 ## Hub (HTTPS, JSON, at most 4 KB for a body)
@@ -86,7 +103,7 @@ escaped, and the page's Content-Security-Policy allows only the hub's own script
   can point players at a victim. The hub's name has an A record only: a request over IPv6 shows no IPv4 address.
 - `id`: 16 random bytes in hex. `peer`: 8. `key`: 32 bytes in hex, small letters.
 - `name`: 1 to 40 printable characters. `mission`: `[a-z0-9_]{1,32}`. `build`: `[A-Za-z0-9._-]{1,32}`.
-  `game`: `tunisia` or `mius`. `mode`: `coop` or `versus`. `max`: 2 to 8. `players`: 1 to `max`.
+  `game`: `tunisia`, `mius` or `armor` (Steel Armor). `mode`: `coop` or `versus`. `max`: 2 to 8. `players`: 1 to `max`.
 - A body has `Content-Type: application/json`, or a web page could open servers in the name of its visitors.
 - Limits for each address: 16 open connections, 2 servers, 30 requests in 10 seconds, 10 joins in a minute. At most 200 servers, and 16 joins
   that wait for a host. The list ends before 64 KB.

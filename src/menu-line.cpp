@@ -37,7 +37,7 @@ namespace
 		bool     shown;
 		char     f[0x12];
 	};
-	static_assert( sizeof( void* ) == 4 || sizeof( page ) == 0x1c0 ); // the size in the 32-bit engine is not known
+	static_assert( sizeof( page ) == 0x1c0 );
 
 	struct page_name
 	{

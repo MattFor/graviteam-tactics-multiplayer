@@ -1,11 +1,13 @@
 #include "battle.h"
+#include "engine.h"
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <string_view>
 #include <windows.h>
 
-// Build of 18 December 2026, adv_opgame.
+// Build of 18 December 2026, adv_opgame, and one function of Steel Armor 5.81.
 namespace
 {
 	const size_t missions      = 0x6d60; // of opgame: mission[], and the count at + 0xc
@@ -21,7 +23,8 @@ namespace
 	const size_t start_battle  = 0x12cd30; // void( opgame, char* "*:*" )
 	const size_t text_all      = 0x177700;
 	const size_t most_bytes    = 16 << 20;
-	const char   start_file[]  = "data\\common\\shared\\config\\tacgame_image.cfgpack";
+	const char*  start_file    = armor ? "modkit\\multiplayer.mispack" : "data\\common\\shared\\config\\tacgame_image.cfgpack";
+	const size_t start_mission = 0x12e90; // Steel Armor: u8( opgame, char* file in the folder missions, u8 only_ask )
 
 	template <class T>
 	T& at( void* object, size_t offset )
@@ -45,6 +48,17 @@ namespace
 
 std::vector<uint8_t> battle::load( const gtm_api* gt, const char* mission )
 {
+	if ( armor )
+	{
+		// the name comes from another PC: it must not lead out of the folder
+		char                 path[MAX_PATH];
+		bool                 plain = *mission && std::all_of( mission, mission + strlen( mission ), []( char c ) { return isalnum( ( unsigned char )c ) || c == '_' || c == '-'; } );
+		FILE*                in    = plain && snprintf( path, sizeof path, "data\\mtc80\\shared\\missions\\%s.mispack", mission ) > 0 ? fopen( path, "rb" ) : nullptr;
+		std::vector<uint8_t> file( in ? most_bytes : 0 );
+		file.resize( in ? fread( file.data(), 1, file.size(), in ) : 0 );
+		in ? ( void )fclose( in ) : ( void )0;
+		return file;
+	}
 	char* menu   = ( char* )gt->module( "adv_opgame" );
 	void* opgame = menu ? gt->find( "i_opgame", "opgame" ) : nullptr;
 	char* list   = opgame ? at<char*>( opgame, missions ) : nullptr;
@@ -98,7 +112,7 @@ bool battle::other_side( std::vector<uint8_t>& image )
 	int squads = 0;
 	for ( size_t i = 0; i + 4 <= image.size(); i += 4 ) // who commands each squad
 	{
-		bool own = !memcmp( &image[i], "USER", 4 );
+		bool own = !memcmp( &image[i], "USER", 4 ) || ( armor && !memcmp( &image[i], "ALIE", 4 ) ); // of the player's side, but the computer's
 		if ( own || !memcmp( &image[i], "ENEM", 4 ) )
 		{
 			memcpy( &image[i], own ? "ENEM" : "USER", 4 );
@@ -119,6 +133,10 @@ bool battle::begin( const gtm_api* gt, const std::vector<uint8_t>& image )
 	}
 	bool good = fwrite( image.data(), 1, image.size(), out ) == image.size();
 	good      = !fclose( out ) && good;
+	if ( good && armor )
+	{
+		return function<char __stdcall( void*, const char*, char )>( menu, start_mission )( opgame, "..\\..\\..\\..\\modkit\\multiplayer.mispack", 0 );
+	}
 	if ( good )
 	{
 		function<void( void*, char* )>( menu, start_battle )( opgame, menu + text_all );

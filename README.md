@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/MattFor/graviteam-tactics-multiplayer)](https://github.com/MattFor/graviteam-tactics-multiplayer/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Mod for Graviteam Tactics: Tunisia 1943 and Mius-Front that lets 2 to 8 players fight a battle over the internet.
+Mod for Graviteam Tactics and Steel Armor: Blaze of War that lets 2 to 8 players fight a battle over the internet.
 
 ![Four views of the mod: the list of servers, the lobby with two players, the deployment, and a tank under Direct Control in the battle](docs/images/showcase.png)
 
@@ -18,9 +18,9 @@ Mod for Graviteam Tactics: Tunisia 1943 and Mius-Front that lets 2 to 8 players 
 
 ## Requirements
 
-- Graviteam Tactics: Tunisia 1943 or Mius-Front from Steam, the same game for all players. Tested on
-  Windows 11 and on Linux with Proton.
-- [Graviteam Tactics Modkit](https://github.com/MattFor/graviteam-tactics-modkit) 1.3.1 or later, which loads the mod.
+- Graviteam Tactics: Tunisia 1943 or Mius-Front, or Steel Armor: Blaze of War, from Steam. All players need the same
+  game. The tactics games are tested on Windows 11 and on Linux with Proton, Steel Armor on Linux only.
+- [Graviteam Tactics Modkit](https://github.com/MattFor/graviteam-tactics-modkit) 1.4.0 or later, which loads the mod.
   It cannot be installed together with the co-op mod gtmf-coop: both have a file `dinput8.dll`.
 
 Battles are tested with up to three players so far. The mod plays the missions of the game, not its campaigns.
@@ -36,9 +36,11 @@ unzip graviteam-tactics-modkit.zip
 unzip graviteam-tactics-multiplayer.zip
 ```
 
+Steel Armor needs the two zips with `-steel-armor` in the name.
+
 On Windows, extract both zips into the game folder and start the game as usual.
 
-On Linux, set the Steam launch options to `WINEDLLOVERRIDES="dinput8,dbghelp=n,b" %command%` for the first start.
+On Linux, set the Steam launch options to `WINEDLLOVERRIDES="dinput8,dbghelp,x3daudio1_7=n,b" %command%` for the first start.
 The modkit saves this setting. Then clear the launch options.
 
 ## Usage
@@ -51,11 +53,12 @@ The modkit saves this setting. Then clear the launch options.
 Only the host can stop the time. If a player leaves, the host or the computer gets his platoons.
 
 Players see each other's IP address, because the connection is direct. Some routers do not let two players connect.
-[docs/playing.md](docs/playing.md) has the limits and what to do then.
+[docs/playing.md](docs/playing.md) has the limits and what to do then, and the differences in Steel Armor.
 
 ## Building
 
-It needs CMake and MinGW-w64. `src/gtmod.h` is a copy of the modkit's header.
+It needs CMake and MinGW-w64. `src/gtmod.h` is a copy of the modkit's header. For Steel Armor: preset `mingw32`, folder
+`build32`.
 
 ```sh
 cmake --preset mingw && cmake --build --preset mingw

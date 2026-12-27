@@ -95,6 +95,10 @@ namespace
 void placement::start( const gtm_api* api, bool ( *rule )( uint32_t ) )
 {
 	gt = api, may = rule;
+	if ( armor ) // its missions have no deployment
+	{
+		return;
+	}
 	if ( void* placer = gt->find( "i_aiplacer", "aiplacer" ) )
 	{
 		engine_put = ( decltype( engine_put ) )gt->hook_vtable( at<void*>( placer, 0 ), placer_vt_put, ( void* )on_put );
@@ -118,7 +122,7 @@ void placement::start( const gtm_api* api, bool ( *rule )( uint32_t ) )
 bool placement::open()
 {
 	void* intereff = gt->find( "i_intereff", "intereff" );
-	return intereff && at<uint8_t>( intereff, intereff_deployment );
+	return !armor && intereff && at<uint8_t>( intereff, intereff_deployment );
 }
 
 bool placement::now( uint32_t code, spot& out )

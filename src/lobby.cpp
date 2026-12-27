@@ -1,6 +1,7 @@
 #include "lobby.h"
 #include "../third_party/monocypher/monocypher.h"
 #include "battle.h"
+#include "engine.h"
 #include "hub-client.h"
 #include "page.h"
 #include "session.h"
@@ -54,7 +55,8 @@ namespace
 
 	const char* game_name()
 	{
-		return GetFileAttributesA( "data\\ls" ) == INVALID_FILE_ATTRIBUTES ? "mius" : "tunisia";
+		return armor ? "armor" : GetFileAttributesA( "data\\ls" ) == INVALID_FILE_ATTRIBUTES ? "mius"
+		                                                                                     : "tunisia";
 	}
 
 	void leave( const char* why )
@@ -161,7 +163,7 @@ namespace
 		hub_server entry = {};
 		snprintf( entry.name, sizeof entry.name, "%s", server );
 		snprintf( entry.game, sizeof entry.game, "%s", game_name() );
-		snprintf( entry.build, sizeof entry.build, "2026-12-18" );
+		snprintf( entry.build, sizeof entry.build, armor ? "5.81" : "2026-12-18" );
 		snprintf( entry.mission, sizeof entry.mission, "%s", mission );
 		snprintf( entry.mode, sizeof entry.mode, "%s", s.versus ? "versus" : "coop" );
 		entry.players = 1, entry.max = most_players, entry.locked = *s.password;

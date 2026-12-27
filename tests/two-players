@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Plays one battle with two copies of the game on this PC: hub, lobby, deployment, orders, the end.
 
-Usage: [GTCTL=PATH] [GT_MISSION=NAME] tests/two-players HOST_SANDBOX GUEST_SANDBOX
+Usage: [GTCTL=PATH] [GT_MISSION=NAME] [GT_APP=286280] tests/two-players HOST_SANDBOX GUEST_SANDBOX [coop|versus]
 
+With GT_APP=286280, Steel Armor: a tank for each player, a shot, the time, the end. This needs the Direct Control mod too.
 Both folders come from `gtctl sandbox DIR`, with the modkit and this mod inside, and are only for tests: the script
 writes the mod's settings. Linux only.
 """
@@ -17,7 +18,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GTCTL = os.environ.get("GTCTL", "gtctl")
-MISSION = os.environ.get("GT_MISSION", "trbz03_defence_gravi")  # it has a deployment
+ARMOR = os.environ.get("GT_APP") == "286280"
+MISSION = os.environ.get("GT_MISSION", "iac_m60a1" if ARMOR else "trbz03_defence_gravi")  # tanks on both sides; a deployment
+MODE = sys.argv[3] if len(sys.argv) > 3 else "coop" if ARMOR else "versus"
+SIDE, CLOCK, END_IN, OVER, IN_FRONT = (0x274, 0x2E2C, 0x2E30, 0x2E6C, 0x126) if ARMOR else (0x260, 0x2A4, 0x2A8, 0xF51, 0x2A2)
 failed = False
 
 
@@ -30,7 +34,7 @@ def check(what, good, seen=""):
 class Game:
 	def __init__(self, folder):
 		self.folder = Path(folder).resolve()
-		self.env = {**os.environ, "GT_GAME_DIR": str(self.folder), "WINEDLLOVERRIDES": "dinput8,dbghelp=n,b"}
+		self.env = {**os.environ, "GT_GAME_DIR": str(self.folder), "WINEDLLOVERRIDES": "dinput8,dbghelp,x3daudio1_7=n,b"}
 		if not (self.folder / "modkit/mods/multiplayer.dll").exists():
 			sys.exit(f"{self.folder} has no multiplayer.dll in modkit/mods")
 
@@ -94,6 +98,106 @@ def play(host, guest):
 	time.sleep(1)
 	host.cmd("lobby", "press", "Start the battle")
 	time.sleep(3)
+	if ARMOR:
+		steel_armor(host, guest)
+	else:
+		tactics(host, guest)
+
+	for game in both:
+		game.cmd("write", "u8", f"@i_window:window+{IN_FRONT:x}", "0")  # what the engine notes when another window comes to the front
+	begin = [clock(game) for game in both]
+	time.sleep(2)
+	went = [(clock(game) - start) % 5 for game, start in zip(both, begin, strict=True)]
+	check("the battle goes on behind another window", min(went) > 1, str(went))
+
+	host.cmd("write", "f32", f"@i_trigman:trigman+{END_IN:x}", "0.5")
+	time.sleep(4)
+	over = [game.cmd("read", "u8", f"@i_trigman:trigman+{OVER:x}", "1").split()[-1:] for game in both]
+	check("the battle ends on both PCs", over == [["1"], ["1"]], str(over))
+	check("no mod crashed", not any("crash" in (game.folder / "modkit/modkit.log").read_text(errors="replace") for game in both))
+
+
+def steel_armor(host, guest):
+	both = (host, guest)
+	if not guest.until("the guest comes into the battle", ["mp", "state"], "running 1", 180):
+		return
+	time.sleep(5)  # the first view of the battle
+	here, there = host.units(), guest.units()
+	check("both have the same units", len(here) > 20 and compare(here, there)[2] == 0)
+	sides = [side_of(game) for game in both]
+	check("the players have the right sides", (sides[0] == sides[1]) == (MODE == "coop"), str(sides))
+	own = []
+	for game, other in (both, both[::-1]):
+		if game.cmd("direct-control", "take") != "ok":  # the mission starts in a view that has no unit
+			game.cmd("key", "0x4F")  # O: into the tank
+			game.until("Direct Control takes a tank", ["direct-control", "take"], "ok", 10)
+		time.sleep(1)
+		own += [game.cmd("direct-control", "state").split()[0]]
+		check("the other PC sees it steered", "taken 0" in other.cmd("direct-control", "state", own[-1]))
+	check("each player has his own tank", own[0] != own[1], str(own))
+
+	for game, other, tank in ((guest, host, own[1]), (host, guest, own[0])):
+		before = other.units()[tank]
+		game.cmd("key", "0x57", "down")  # W
+		time.sleep(6)
+		a, b = game.units()[tank], other.units()[tank]
+		game.cmd("key", "0x57", "up")
+		check("the tank drives on the other PC", math.dist(place(before), place(b)) > 3, f"{before} {b}")
+		check("at the same place", math.dist(place(a), place(b)) < 6, f"{a} {b}")
+
+	enemy = next(n for n, w in here.items() if w[2] == "car" and w[1] != sides[1] and n not in own)
+	x, z = place(host.units()[own[1]])
+	ex, ez = place(here[enemy])
+	host.cmd("mp", "place", enemy, str(x + 150 - ex), str(z - ez))
+	time.sleep(2)
+	a, b = host.units()[enemy], guest.units()[enemy]
+	check("the host's place counts on both PCs", math.dist(place(a), place(b)) < 6 and math.dist(place(a), (x, z)) < 300, f"{a} {b}")
+	fight(host, guest, own[1], enemy)
+	for _ in range(5):  # a fire goes on with the damage
+		time.sleep(2)
+		a, b = host.units()[enemy], guest.units()[enemy]
+		if a[6:11] == b[6:11]:
+			break
+	check("the damage is the same on both PCs", a[6:11] == b[6:11], f"{a} {b}")
+
+	for game in both:
+		game.cmd("direct-control", "release")  # the game does not see its own keys while a unit is taken
+	time.sleep(1)
+	for game, want in ((guest, "0"), (host, "1"), (host, "0")):
+		game.cmd("key", "0x13")  # the pause key
+		time.sleep(2)
+		now = [other.cmd("read", "u8", "@i_ctrltimer:ctrltimer+110", "1") for other in both]
+		check(f"the key of the {'guest' if game is guest else 'host'}: the time {'stands' if want == '1' else 'runs'}", now == [want, want], str(now))
+	worst, usual, other = compare(host.units(), guest.units())
+	check("the units are still together", usual < 4 and other < 3, f"95 % {usual} m, worst {worst} m, {other} differ")
+
+
+def fight(host, guest, tank, enemy):
+	"""The guest aims and fires until a shell does damage in the host's game."""
+	before, clicks, end = host.units()[enemy][-3], 0, time.monotonic() + 90
+	while time.monotonic() < end:
+		x, y, z = map(float, guest.cmd("read", "f32", f"@i_techn:{tank}+1c0", "3").split())
+		ex, ey, ez = map(float, guest.cmd("read", "f32", f"@i_techn:{enemy}+1c0", "3").split())
+		far = math.hypot(ex - x, ez - z)
+		guest.cmd("direct-control", "look", str(math.atan2(ex - x, ez - z)), str(math.atan2(ey - y - 3, far + 11)))
+		if f"unit {enemy}" in guest.cmd("direct-control", "aim"):
+			guest.cmd("key", "0x01", "down")
+			time.sleep(0.2)
+			guest.cmd("key", "0x01", "up")
+			clicks += 1
+			time.sleep(1)
+			if host.units()[enemy][-3] != before:
+				return check("a shell of the guest does damage", True)
+		time.sleep(0.5)
+	check("a shell of the guest does damage", False, f"{clicks} clicks, {guest.cmd('direct-control', 'state')}")
+
+
+def place(unit):
+	return float(unit[3]), float(unit[4])
+
+
+def tactics(host, guest):
+	both = (host, guest)
 	if not guest.until("the guest comes into the battle", ["mp", "state"], "Connected to", 120):
 		return
 	here, there = host.units(), guest.units()
@@ -156,33 +260,20 @@ def play(host, guest):
 		off = [math.hypot(float(w[3]) - x, float(w[4]) - z) for w in (host.units()[man], guest.units()[man])]
 		check("and comes back to it", max(off) < 3, str(off))
 
-	for game in both:
-		game.cmd("write", "u8", "@i_window:window+2a2", "0")  # what the engine notes when another window comes to the front
-	begin = [clock(game) for game in both]
-	time.sleep(2)
-	went = [(clock(game) - start) % 5 for game, start in zip(both, begin, strict=True)]
-	check("the battle goes on behind another window", min(went) > 1, str(went))
-
-	host.cmd("write", "f32", "@i_trigman:trigman+2a8", "0.5")
-	time.sleep(4)
-	over = [game.cmd("read", "u8", "@i_trigman:trigman+f51", "1").split()[-1:] for game in both]
-	check("the battle ends on both PCs", over == [["1"], ["1"]], str(over))
-	check("no mod crashed", not any("crash" in (game.folder / "modkit/modkit.log").read_text(errors="replace") for game in both))
-
 
 def clock(game):
 	"""Seconds of the battle, from 0 to 5 again and again."""
-	return float(game.cmd("read", "f32", "@i_trigman:trigman+2a4", "1").split()[-1])
+	return float(game.cmd("read", "f32", f"@i_trigman:trigman+{CLOCK:x}", "1").split()[-1])
 
 
 def side_of(game):
 	"""The four letters of the side that the player of this game commands."""
-	value = int(game.cmd("read", "u32", "@i_gamespec:gamespec+260", "1").split()[-1])
+	value = int(game.cmd("read", "u32", f"@i_gamespec:gamespec+{SIDE:x}", "1").split()[-1])
 	return value.to_bytes(4, "little").decode().strip("\0")
 
 
 def main():
-	if len(sys.argv) != 3:
+	if len(sys.argv) not in (3, 4):
 		sys.exit(__doc__)
 	host, guest = Game(sys.argv[1]), Game(sys.argv[2])
 	missions = sorted(p.stem for base in ("data", "data/common") for p in (host.folder / base).glob("*/shared/missions/*.mispack"))
@@ -194,7 +285,7 @@ def main():
 		for game, name in ((host, "Host"), (guest, "Guest")):
 			game.ctl("stop")
 			(game.folder / "modkit/modkit.log").write_text("")
-			settings = f"hub=http://localhost:{port}\nname={name}\nserver=Test battle\nversus=1\nplayers=2\nbattle={missions.index(MISSION)}\n"
+			settings = f"hub=http://localhost:{port}\nname={name}\nserver=Test battle\nversus={MODE == 'versus':d}\nplayers=2\nbattle={missions.index(MISSION)}\n"
 			(game.folder / "modkit/mods/multiplayer.ini").write_text("[multiplayer]\n" + settings)
 		play(host, guest)
 	finally:

@@ -70,7 +70,7 @@ for path in [path for path in SITE if path.endswith(".html") and not path.starts
 	SITE[path.removesuffix(".html").replace("/index", "/")] = SITE.pop(path)
 POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
 POLICY += "form-action 'none'; frame-ancestors 'none'"
-GAMES = {"tunisia": "Tunisia 1943", "mius": "Mius-Front"}
+GAMES = {"tunisia": "Tunisia 1943", "mius": "Mius-Front", "armor": "Steel Armor"}
 NOBODY = '<p class="none">No server is open now.</p>'
 MODES = {"coop": "together", "versus": "against each other"}
 
@@ -99,7 +99,7 @@ def whole(low, high):
 
 RULES = {
 	"name": lambda value: type(value) is str and 1 <= len(value) <= 40 and value.isprintable() and value.strip(),
-	"game": word("tunisia|mius"),
+	"game": word("|".join(GAMES)),
 	"protocol": whole(1, 255),
 	"build": word(r"[A-Za-z0-9._-]{1,32}"),
 	"mission": word("[a-z0-9_]{1,32}"),

@@ -1,11 +1,13 @@
 // The orders of a player as plain fields: read from the engine, checked, and given to the engine again.
 #pragma once
+#include "engine.h"
 #include "gtmod.h"
 #include <cstdint>
 
 namespace orders
 {
 	const int max_units = 64;
+	const int extras    = armor ? 7 : 5;
 
 	struct unit
 	{
@@ -17,8 +19,8 @@ namespace orders
 	{
 		uint32_t type;
 		float    place[4], direction[4];
-		unit     target; // uid 0: none
-		uint32_t extra[5];
+		unit     target;        // uid 0: none
+		uint32_t extra[extras]; // the first four are numbers, the rest are marks: bits, or bytes in Steel Armor
 		uint8_t  has_extra, queued;
 		uint32_t count;
 		unit     units[max_units];
