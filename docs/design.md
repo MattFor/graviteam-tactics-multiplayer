@@ -7,7 +7,8 @@ Each PC loads the same shipped mission and runs the whole battle. The players se
 - **Orders** go to the host. The host checks them, carries them out and sends them to all players, who do the same.
 - **The host decides** about hits, damage and deaths. Hits do no damage in the other games (`GTM_GUEST` of the modkit).
   They take the damage of vehicles and the health of soldiers from the host.
-- **Shots**: only the host's game decides what a gun or a soldier fires. The host sends the unit, the weapon, the start,
+- **Shots**: only the host's game decides what a gun or a soldier fires. A shot without a target names the unit that it
+  passes closest to, so a near miss is a near miss for everybody. The host sends the unit, the weapon, the start,
   the direction and the speed of each shell and bullet. The guest's game then fires the same weapon on the same way. When
   a guest fires himself, he sees the flash at once, and the shell flies when the host's answer is there. Artillery
   from outside the map is not shared: each game shows its own.

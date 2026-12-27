@@ -183,6 +183,37 @@ namespace
 		return true;
 	}
 
+	// The engine gave the shot no target: the unit that it hits, or passes closest to. So a near miss is one on each PC.
+	void* beside( void* shooter, bool vehicle, const shot& s )
+	{
+		void* found = nullptr;
+		float point[3], here[2], flat = hypotf( s.direction[0], s.direction[2] );
+		if ( vehicle )
+		{
+			gt->shell_hit( shooter, point, &found, nullptr );
+		}
+		for ( const char* kind : { vehicle ? "i_techn" : "i_human", vehicle ? "i_human" : "i_techn" } )
+		{
+			void* list[1024];
+			float best  = 10;
+			int   count = found ? 0 : gt->units( kind, list, 1024 );
+			for ( int i = 0; i < count && i < 1024; ++i )
+			{
+				if ( list[i] == shooter || !position( list[i], here ) )
+				{
+					continue;
+				}
+				float x = here[0] - s.start[0], z = here[1] - s.start[2];
+				float aside = fabsf( x * s.direction[2] - z * s.direction[0] ) / flat;
+				if ( x * s.direction[0] + z * s.direction[2] > 0 && aside < best )
+				{
+					best = aside, found = list[i];
+				}
+			}
+		}
+		return found;
+	}
+
 	// The target stands a little elsewhere on this PC: aim at the same spot of it.
 	void follow( shot& s )
 	{
@@ -272,11 +303,7 @@ namespace
 			memcpy( s.start, ( char* )round + round_start, sizeof s.start );
 			memcpy( s.direction, ( char* )round + round_direction, sizeof s.direction );
 			void* target = at<void*>( round, round_target );
-			float point[3];
-			if ( !target && vehicle ) // a player aims at a point: what is there?
-			{
-				gt->shell_hit( shooter, point, &target, nullptr );
-			}
+			target       = target ? target : beside( shooter, vehicle, s );
 			if ( target && position( target, s.stood ) )
 			{
 				s.target = orders::name_of( target );

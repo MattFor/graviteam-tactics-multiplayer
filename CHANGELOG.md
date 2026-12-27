@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- A shell that a player fires by hand and that just misses a unit is a miss for everybody. In 1.5.0, another player could
+  see a hit.
+
 ## [1.5.0] - 05:21 CET 27-12-2026
 
 ### Changed
