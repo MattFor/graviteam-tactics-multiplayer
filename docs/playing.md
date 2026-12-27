@@ -8,6 +8,7 @@ host's state several times in a second. If the host leaves, each player goes on 
 - The battle begins when all players have pressed the start key. After a minute, the host can press it again and begin
   without the players who are missing.
 - An order takes the time to the host and back before the units obey.
+- All players see the same shells and bullets. A guest's own shell leaves the gun when the host's game has fired it.
 - A unit takes orders only from the player who commands it, also in the same side.
 - A battle in this mod changes no campaign and no saved progress.
 - The battle goes on while another window is in front of the game.
@@ -19,7 +20,7 @@ host's state several times in a second. If the host leaves, each player goes on 
 - There is no deployment. The time runs when all players have pressed the pause key.
 - Each player commands whole tanks with their crews, and starts in one of his own.
 - Drive and fire with Direct Control. The seats of the crew work in the player's own game only: a guest who drives from
-  the driver's seat is moved back.
+  the driver's seat is moved back, and his shots from the gunner's seat do not fly.
 - The keys of the game, such as `Esc` and `Pause`, work again after Direct Control has released the unit.
 
 ## No connection

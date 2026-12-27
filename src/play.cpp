@@ -2,6 +2,7 @@
 #include "engine.h"
 #include "orders.h"
 #include "placement.h"
+#include "shots.h"
 #include "units.h"
 #include "wire.h"
 #include <algorithm>
@@ -23,7 +24,8 @@ namespace
 		places,    // host, unreliable: where units are. Guest: the same for his own, in the deployment
 		steer,     // everybody, unreliable: what this player steers himself. The host sends it on
 		over,      // host: the battle has ended
-		spot       // everybody: where a squad stands in the deployment
+		spot,      // everybody: where a squad stands in the deployment
+		fired      // host: shells, and unreliable: bullets
 	};
 
 	const size_t timer_vt_pause   = offset( 0x28, 0x1c ); // void( ctrltimer, u8 )
@@ -57,7 +59,7 @@ namespace
 	unsigned       waits_since; // host: since he is ready
 	uint32_t       sides[2];    // of the engine, in the order of player::side
 	unsigned       last_places, last_deploy, last_steer, last_damage, last_seen[session::most], joining /* since when the guest tries */, last_held;
-	int            rides;
+	int            rides, last_trigger;
 	uint32_t       steer_number, places_number, steer_seen[session::most], places_seen[session::most];
 	int            packets[session::most];        // places from a guest since the last 100 ms
 	int            refused[session::most];        // orders of a guest over his limit
@@ -390,6 +392,7 @@ namespace
 	{
 		note( "%s. The battle goes on without the others", why );
 		on = false;
+		shots::set( shots::off );
 		s.host ? ( void )0 : units::back_to_guns();
 		gt->session( 0 );
 		for ( int i = 1; i < session::most; ++i )
@@ -744,6 +747,9 @@ namespace
 				who < session::most&& who != s.me ? ( void )steered( who, r ) : ( void )0;
 				break;
 			}
+			case fired:
+				shots::take( r );
+				break;
 			case over:
 				ended = true;
 				pause( false );
@@ -805,7 +811,7 @@ namespace
 	{
 		void* gamespec = gt->find( "i_gamespec", "gamespec" );
 		void* timer    = gt->find( "i_ctrltimer", "ctrltimer" );
-		if ( !gamespec || !timer || !orders::start( gt, given ) )
+		if ( !gamespec || !timer || !orders::start( gt, given ) || !shots::start( gt ) )
 		{
 			return;
 		}
@@ -926,10 +932,11 @@ namespace
 			rides = h.rides;
 			units::rode( h.rider );
 		}
-		last_held = h.vehicle || h.soldier ? time : last_held;
-		if ( time - last_held < 1000 && time - last_steer >= 50 ) // the others also hear that he let go
+		last_held   = h.vehicle || h.soldier ? time : last_held;
+		int trigger = h.drive.fire | h.drive.fire_secondary << 1 | h.walk.fire << 2 | ( h.fires + h.throws ) << 3;
+		if ( time - last_held < 1000 && ( time - last_steer >= 50 || trigger != last_trigger ) ) // the others also hear that he let go
 		{
-			last_steer = time;
+			last_steer = time, last_trigger = trigger;
 			writer w;
 			w.put( ( uint8_t )steer ).put( ( uint8_t )s.me ).put( ++steer_number );
 			for ( void* u : { h.vehicle, h.soldier, h.rides ? h.rider : nullptr, h.rides ? h.ride : nullptr } )
@@ -956,6 +963,18 @@ namespace
 		if ( !on )
 		{
 			return;
+		}
+		shots::set( !running || ended ? shots::off : s.host ? shots::host
+		                                                    : shots::guest );
+		for ( bool shells : { true, false } )
+		{
+			for ( bool more = s.host; more; )
+			{
+				writer w;
+				w.put( ( uint8_t )fired );
+				more = shots::put( w, net_max_datagram, shells );
+				more ? send( w, shells ) : ( void )0;
+			}
 		}
 		seated        = seated || !armor || ( platoon_count && own_tank() );
 		unsigned time = GetTickCount();

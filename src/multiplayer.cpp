@@ -7,6 +7,7 @@
 #include "page.h"
 #include "placement.h"
 #include "play.h"
+#include "shots.h"
 #include "units.h"
 #include <cstdio>
 #include <cstring>
@@ -50,6 +51,10 @@ namespace
 		else if ( !strcmp( args, "list" ) )
 		{
 			units::list( "modkit\\units.txt", reply, size );
+		}
+		else if ( !strcmp( args, "shots" ) )
+		{
+			shots::test( reply, size );
 		}
 		else if ( strchr( args, ' ' ) )
 		{

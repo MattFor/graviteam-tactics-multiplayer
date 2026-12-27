@@ -7,6 +7,10 @@ Each PC loads the same shipped mission and runs the whole battle. The players se
 - **Orders** go to the host. The host checks them, carries them out and sends them to all players, who do the same.
 - **The host decides** about hits, damage and deaths. Hits do no damage in the other games (`GTM_GUEST` of the modkit).
   They take the damage of vehicles and the health of soldiers from the host.
+- **Shots**: only the host's game decides what a gun or a soldier fires. The host sends the unit, the weapon, the start,
+  the direction and the speed of each shell and bullet. The guest's game then fires the same weapon on the same way. When
+  a guest fires himself, he sees the flash at once, and the shell flies when the host's answer is there. Artillery
+  from outside the map is not shared: each game shows its own.
 - **Corrections**: the host sends the place, the direction and the state of each unit in turn. A small difference is
   eased away, a large one is set at once.
 - **What a player steers himself** goes to the host about 20 times in a second, and the host sends it to the others. Each
@@ -76,7 +80,7 @@ places of one field. The protocol is the same, and the hub keeps the games apart
   up to 2 seconds, until the shell leaves the gun.
 - **Menu**: the spare list is the page `first` (`src/menu-line-armor.cpp`).
 
-# Protocol, version 1
+# Protocol, version 2
 
 ## Hub (HTTPS, JSON, at most 4 KB for a body)
 
@@ -141,9 +145,9 @@ All numbers are little-endian.
 5. Inside: `u32 next, u64 later, u8 kind`. `next` is the first piece of the reliable channel that is missing, and
    `later` has a bit for each piece after it. Then by kind:
    - `0`: nothing. Sent after a second without another packet.
-   - `1`: `u32 number, u8 last`, a piece of a message of the reliable, ordered channel (orders, lobby, damage). A
+   - `1`: `u32 number, u8 last`, a piece of a message of the reliable, ordered channel (orders, lobby, damage, shells). A
      message has at most 16 KB. All pieces but the last one have the full size, and at most 64 are on their way.
-   - `2`: a message of the unreliable channel (corrections), at most 1162 bytes.
+   - `2`: a message of the unreliable channel (corrections, bullets), at most 1162 bytes.
    - `3`: goodbye.
 6. A peer that is silent for 10 seconds, or breaks a rule inside a data packet, is gone.
 

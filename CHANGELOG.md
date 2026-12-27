@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- All players need this version. Older versions do not see its servers.
+
+### Fixed
+
+- All players see the same shots: each shell and bullet that the host's game fires flies the same way for everybody.
+  Before, each PC worked out its own shots, and one player could see a hit where another player saw nothing.
+
 ## [1.4.0] - 03:51 CET 27-12-2026
 
 ### Added

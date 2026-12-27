@@ -8,7 +8,7 @@
 class writer
 {
 	uint8_t bytes[4096];
-	int     used = 0;
+	size_t  used = 0;
 	bool    fits = true;
 
 public:
@@ -20,10 +20,10 @@ public:
 	}
 	writer& raw( const void* from, size_t size )
 	{
-		if ( ( fits = fits && size <= sizeof bytes - ( size_t )used ) )
+		if ( ( fits = fits && size <= sizeof bytes - used ) )
 		{
 			memcpy( bytes + used, from, size );
-			used += ( int )size;
+			used += size;
 		}
 		return *this;
 	}
@@ -38,7 +38,7 @@ public:
 	}
 	int size() const
 	{
-		return fits ? used : 0;
+		return fits ? ( int )used : 0;
 	}
 	void clear()
 	{

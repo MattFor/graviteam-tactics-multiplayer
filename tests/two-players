@@ -159,6 +159,7 @@ def steel_armor(host, guest):
 		if a[6:11] == b[6:11]:
 			break
 	check("the damage is the same on both PCs", a[6:11] == b[6:11], f"{a} {b}")
+	same_shots(host, guest)
 
 	for game in both:
 		game.cmd("direct-control", "release")  # the game does not see its own keys while a unit is taken
@@ -170,6 +171,17 @@ def steel_armor(host, guest):
 		check(f"the key of the {'guest' if game is guest else 'host'}: the time {'stands' if want == '1' else 'runs'}", now == [want, want], str(now))
 	worst, usual, other = compare(host.units(), guest.units())
 	check("the units are still together", usual < 4 and other < 3, f"95 % {usual} m, worst {worst} m, {other} differ")
+
+
+def same_shots(host, guest):
+	"""Each shell and bullet that the host's game fires is fired in the guest's game too."""
+	sent, end = 0, time.monotonic() + 60
+	while not sent and time.monotonic() < end:
+		time.sleep(1)
+		sent = int(re.search(r"sent (\d+)", host.cmd("mp", "shots"))[1])
+	time.sleep(1)
+	seen = guest.cmd("mp", "shots")
+	check("the guest sees each shot of the host's game", 0 < sent <= int(re.search(r"fired (\d+)", seen)[1]), f"{sent} sent, {seen}")
 
 
 def fight(host, guest, tank, enemy):
@@ -206,7 +218,7 @@ def tactics(host, guest):
 	side = side_of(guest)
 	mine = sorted({n[4:11] for n, w in there.items() if w[1] == side and n.startswith("hum_")})
 	placed, spot = 0, ("0", "0")
-	for squad in mine[:4]:
+	for squad in mine:  # together with the host, some of them are his
 		man = next(w for n, w in there.items() if n[4:11] == squad)
 		for step in (-128, -64, 64, 128, 192, -192):
 			spot = (str(float(man[3]) + step), man[4])
@@ -259,6 +271,12 @@ def tactics(host, guest):
 		time.sleep(12)
 		off = [math.hypot(float(w[3]) - x, float(w[4]) - z) for w in (host.units()[man], guest.units()[man])]
 		check("and comes back to it", max(off) < 3, str(off))
+
+	if cars and theirs:
+		x, z = float(there[theirs[0]][3]), float(there[theirs[0]][4])
+		for i, name in enumerate(cars):
+			host.cmd("mp", "place", name, str(x + 200 - float(there[name][3])), str(z + 25 * i - float(there[name][4])))
+		same_shots(host, guest)
 
 
 def clock(game):
