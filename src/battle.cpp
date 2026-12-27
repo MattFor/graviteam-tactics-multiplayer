@@ -55,9 +55,9 @@ std::vector<uint8_t> battle::load( const gtm_api* gt, const char* mission )
 		bool                 plain = *mission && std::all_of( mission, mission + strlen( mission ), []( char c ) { return isalnum( ( unsigned char )c ) || c == '_' || c == '-'; } );
 		FILE*                in    = plain && snprintf( path, sizeof path, "data\\mtc80\\shared\\missions\\%s.mispack", mission ) > 0 ? fopen( path, "rb" ) : nullptr;
 		std::vector<uint8_t> file( in ? most_bytes : 0 );
-		file.erase( file.begin() + ( in ? fread( file.data(), 1, file.size(), in ) : 0 ), file.end() );
+		size_t               got = in ? fread( file.data(), 1, file.size(), in ) : 0;
 		in ? ( void )fclose( in ) : ( void )0;
-		return file;
+		return { file.begin(), file.begin() + ( ptrdiff_t )got };
 	}
 	char* menu   = ( char* )gt->module( "adv_opgame" );
 	void* opgame = menu ? gt->find( "i_opgame", "opgame" ) : nullptr;

@@ -149,6 +149,7 @@ MODS = {
 		"name": "Minimap",
 		"text": "A small map in a corner of the screen: the ground, the friendly units, and the enemy units in sight. It shows the whole battle or the ground around one unit.",
 		"pictures": {
+			"drive": "The driven tank turns, and the platoon moves on the minimap",
 			"battle": "The minimap in the corner during a battle in Tunisia",
 			"units": "The minimap from near: a tank with its turret, soldiers, and the view of the camera",
 			"mius-front": "The minimap over a field in Mius-Front",
@@ -183,6 +184,7 @@ MODS = {
 		"name": "Cheat Menu",
 		"text": "Endless ammunition and fuel, no damage, instant loading and repairs, for one unit or a whole side. In multiplayer it is off unless the host allows it.",
 		"pictures": {
+			"rapid-fire": "The cheats switch the loading time off, and a Sherman fires shot after shot",
 			"page": "The page of the cheats over a Sherman tank",
 			"broken": "Before: the engine is broken and most shells are gone",
 			"repaired": "After: the tank is repaired and full of ammunition",

@@ -221,6 +221,10 @@ uint32_t orders::fingerprint( int* count )
 
 const char* orders::drive( void* vehicle, float x, float z )
 {
+	if ( !gt )
+	{
+		return "no multiplayer battle";
+	}
 	order     o = {};
 	gtm_place seat;
 	o.count    = 1;
