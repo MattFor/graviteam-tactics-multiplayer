@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.3] - 16:11 CET 27-12-2026
+
+### Fixed
+
+- Works with the 27 December 2026 update of Graviteam Tactics: Tunisia 1943 and Mius-Front. The 18 December 2026 build
+  still works.
+
 ## [1.5.2] - 10:03 CET 27-12-2026
 
 ### Fixed
@@ -77,6 +84,7 @@
 - An encrypted connection from player to player, with an optional password.
 - The hub, which keeps the list of servers.
 
+[1.5.3]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.5.3
 [1.5.2]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.5.2
 [1.5.1]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.5.1
 [1.5.0]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.5.0
