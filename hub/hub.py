@@ -56,6 +56,7 @@ KINDS = {
 	".js": "text/javascript",
 	".svg": "image/svg+xml",
 	".webp": "image/webp",
+	".avif": "image/avif",
 	".jpg": "image/jpeg",
 	".txt": "text/plain",
 	".xml": "application/xml",

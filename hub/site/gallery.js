@@ -62,12 +62,14 @@ function enlarge(small, name, links, first) {
 	strip.setAttribute("aria-label", name);
 	for (const link of links) {
 		const figure = document.createElement("figure");
-		const picture = new Image(1600, 900);
+		const picture = link.firstElementChild.cloneNode(true);
 		const caption = document.createElement("figcaption");
-		picture.loading = "lazy";
-		picture.src = link.href;
-		picture.alt = link.querySelector("img").alt;
-		caption.textContent = picture.alt;
+		for (const part of [picture, ...picture.children]) {
+			if (part.sizes) {
+				part.sizes = "100vw";
+			}
+		}
+		caption.textContent = link.querySelector("img").alt;
 		figure.append(picture, caption);
 		strip.append(figure);
 	}
