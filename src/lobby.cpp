@@ -51,7 +51,7 @@ namespace
 	int                  most_players;
 	const char* const    stun_servers[] = { "stun.cloudflare.com", "stun.l.google.com" };
 	const uint16_t       stun_ports[]   = { 3478, 19302 };
-	int                  stun_try;
+	int                  stun_try, waiting;
 
 	const char* game_name()
 	{
@@ -66,11 +66,12 @@ namespace
 			net_close( link );
 			link = nullptr;
 		}
-		if ( list && s.host )
+		if ( list && s.host && ( now == step::hub || now == step::lobby || now == step::begin ) )
 		{
 			hub_remove( list );
 		}
-		now = step::idle;
+		s.host = false;
+		now    = step::idle;
 		page::lobby( "", nullptr, 0, false, false );
 		page::status( "%s", why );
 	}
@@ -154,21 +155,33 @@ namespace
 		{
 			return;
 		}
-		now = step::hub;
+		if ( !list )
+		{
+			return leave( "The server list does not answer" );
+		}
+		bool sent = false;
 		if ( !s.host )
 		{
-			hub_join( list, found[wanted].id, mine, count );
-			return;
+			sent = hub_join( list, found[wanted].id, mine, count );
 		}
-		hub_server entry = {};
-		snprintf( entry.name, sizeof entry.name, "%s", server );
-		snprintf( entry.game, sizeof entry.game, "%s", game_name() );
-		snprintf( entry.build, sizeof entry.build, armor ? "5.81" : "2026-12-18" );
-		snprintf( entry.mission, sizeof entry.mission, "%s", mission );
-		snprintf( entry.mode, sizeof entry.mode, "%s", s.versus ? "versus" : "coop" );
-		entry.players = 1, entry.max = most_players, entry.locked = *s.password;
-		net_key( link, entry.key );
-		hub_create( list, entry, mine, count );
+		else
+		{
+			hub_server entry = {};
+			snprintf( entry.name, sizeof entry.name, "%s", server );
+			snprintf( entry.game, sizeof entry.game, "%s", game_name() );
+			snprintf( entry.build, sizeof entry.build, armor ? "5.81" : "2026-12-18" );
+			snprintf( entry.mission, sizeof entry.mission, "%s", mission );
+			snprintf( entry.mode, sizeof entry.mode, "%s", s.versus ? "versus" : "coop" );
+			entry.players = 1, entry.max = most_players, entry.locked = *s.password;
+			net_key( link, entry.key );
+			sent = hub_create( list, entry, mine, count );
+		}
+		if ( !sent )
+		{
+			return leave( "The server list does not answer" );
+		}
+		++waiting;
+		now = step::hub;
 	}
 
 	void answered( const hub_answer& a )
@@ -192,9 +205,21 @@ namespace
 			}
 			return;
 		}
-		if ( now == step::idle || ( a.status != 200 && a.task == hub_task::update ) )
+		if ( a.task == hub_task::create || a.task == hub_task::join )
+		{
+			--waiting;
+			if ( waiting > 0 || now != step::hub || ( a.task == hub_task::create ) != s.host )
+			{
+				return; // an older request after the player left or tried again
+			}
+		}
+		if ( now == step::idle || a.task == hub_task::remove || ( a.status != 200 && a.task == hub_task::update ) )
 		{
 			return; // one lost update does no harm: the entry lives for 60 seconds
+		}
+		if ( a.task == hub_task::update && ( now != step::lobby || !s.host || waiting > 0 ) )
+		{
+			return;
 		}
 		if ( a.status != 200 )
 		{
@@ -382,7 +407,8 @@ namespace
 
 	void refresh()
 	{
-		hub_list( list, game_name() ) ? page::status( "Asking for servers" ) : page::status( "The server list does not answer" );
+		const bool ok = list && hub_list( list, game_name() );
+		page::status( ok ? "Asking for servers" : "The server list does not answer" );
 	}
 
 	void join( int index, const char* password )

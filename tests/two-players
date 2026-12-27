@@ -90,6 +90,13 @@ def play(host, guest):
 			break
 	if not host.until("the hub takes the server", ["lobby"], "Waiting for players", 20):
 		return
+	host.cmd("lobby", "press", "Leave")
+	if not host.until("the host leaves the lobby", ["lobby"], "Left the server", 10):
+		return
+	host.cmd("lobby", "press", "Open the server")
+	host.cmd("lobby", "press", "Open the server")
+	if not host.until("the host opens a server again", ["lobby"], "Waiting for players", 20):
+		return
 	guest.cmd("lobby", "press", "Refresh")
 	guest.until("the guest sees the server", ["lobby"], "Test battle", 10)
 	guest.cmd("lobby", "press", "Test battle")
