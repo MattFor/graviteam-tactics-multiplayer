@@ -1,4 +1,5 @@
 #include "units.h"
+#include "engine.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -84,7 +85,7 @@ void units::commanded( uint32_t wanted, bool by_person )
 				continue;
 			}
 			uint32_t code  = orders::name_of( list[i] ).code & ~31u;
-			void*    squad = at<void* ( * )( void*, uint32_t )>( at<void*>( divisions, 0 ), divisions_vt_squad )( divisions, code );
+			void*    squad = at<void*( ENGINE* )( void*, uint32_t )>( at<void*>( divisions, 0 ), divisions_vt_squad )( divisions, code );
 			if ( squad && ( at<uint32_t>( squad, squad_commander ) == person || at<uint32_t>( squad, squad_commander ) == computer ) )
 			{
 				changed += at<uint32_t>( squad, squad_commander ) != ( by_person ? person : computer );
@@ -101,9 +102,15 @@ void units::place( void* unit, const float position[3], float yaw )
 	float               speed[8], roll = 0;
 	bool                car = gt->vehicle_kind( unit ) >= 0;
 	memcpy( speed, &at<float>( unit, unit_speed ), sizeof speed );
-	roll    = car ? at<float>( unit, techn_roll_speed ) : 0;
-	auto fn = at<void ( * )( void*, float*, float, char, char, char, char )>( at<void*>( unit, 0 ), unit_vt_place );
-	fn( unit, point, yaw, 1, 1, 0, 1 );
+	roll = car ? at<float>( unit, techn_roll_speed ) : 0;
+	if ( sizeof( void* ) == 4 && !car ) // a 32-bit function removes its own arguments, so their number must fit
+	{
+		at<void( ENGINE* )( void*, float*, float, char, char )>( at<void*>( unit, 0 ), unit_vt_place )( unit, point, yaw, 1, 1 );
+	}
+	else
+	{
+		at<void( ENGINE* )( void*, float*, float, char, char, char, char )>( at<void*>( unit, 0 ), unit_vt_place )( unit, point, yaw, 1, 1, 0, 1 );
+	}
 	// the engine stops a unit that it puts somewhere: a small correction must not
 	memcpy( &at<float>( unit, unit_speed ), speed, sizeof speed );
 	if ( car )

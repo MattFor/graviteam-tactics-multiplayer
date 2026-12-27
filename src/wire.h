@@ -15,7 +15,7 @@ public:
 	template <class T>
 	writer& put( const T& value )
 	{
-		static_assert( std::is_arithmetic_v<T> );
+		static_assert( std::is_arithmetic_v<T> && sizeof( T ) <= 4 ); // no size_t: it is shorter in a 32-bit game
 		return raw( &value, sizeof value );
 	}
 	writer& raw( const void* from, size_t size )
@@ -72,7 +72,7 @@ public:
 	template <class T>
 	T get()
 	{
-		static_assert( std::is_arithmetic_v<T> );
+		static_assert( std::is_arithmetic_v<T> && sizeof( T ) <= 4 );
 		T value;
 		raw( &value, sizeof value );
 		return value;

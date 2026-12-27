@@ -1,4 +1,5 @@
 #include "session.h"
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <type_traits>
@@ -9,6 +10,8 @@ namespace
 	const char variable[] = "GRAVITEAM_MULTIPLAYER";
 	const char digits[]   = "0123456789abcdef";
 	static_assert( std::is_trivially_copyable_v<session> );
+	// tests/seats makes it in a 64-bit program, also for a 32-bit game
+	static_assert( sizeof( session ) == 572 && offsetof( session, players ) == 124 && sizeof( player ) == 48 && offsetof( session, ends ) == 508 && sizeof( net_address ) == 8 );
 } // namespace
 
 // Both processes run the same file of this mod, so the bytes of the struct are the format.

@@ -1,4 +1,5 @@
 #include "placement.h"
+#include "engine.h"
 #include "orders.h"
 #include <algorithm>
 #include <cmath>
@@ -35,9 +36,9 @@ namespace
 	std::vector<squad> squads; // as they were at the last look
 	bool ( *may )( uint32_t );
 	bool from_net;
-	char ( *engine_put )( void*, uint32_t, float*, float* );
+	char( ENGINE* engine_put )( void*, uint32_t, float*, float* );
 
-	char on_put( void* placer, uint32_t code, float* place, float* direction )
+	char ENGINE on_put( void* placer, uint32_t code, float* place, float* direction )
 	{
 		return !from_net && placement::open() && !may( code ) ? ( char )0 : engine_put( placer, code, place, direction );
 	}
@@ -52,7 +53,7 @@ namespace
 	T* of_divisions( size_t slot, uint32_t code )
 	{
 		void* divisions = gt->find( "i_divisions", "divisions" );
-		return divisions ? at<T* ( * )( void*, uint32_t )>( at<void*>( divisions, 0 ), slot )( divisions, code ) : nullptr;
+		return divisions ? at<T*( ENGINE* )( void*, uint32_t )>( at<void*>( divisions, 0 ), slot )( divisions, code ) : nullptr;
 	}
 
 	// Only the codes of squads that are in this battle ever get to the engine.
@@ -181,7 +182,7 @@ bool placement::put( const spot& s )
 	unit_list* list   = of_divisions<unit_list>( divisions_vt_units, s.squad );
 	for ( uint32_t i = 0; list && s.seated != is.seated && i < list->count; ++i )
 	{
-		at<void ( * )( void*, uint8_t )>( at<void*>( list->units[i], 0 ), unit_vt_seated )( list->units[i], s.seated != 0 );
+		at<void( ENGINE* )( void*, uint8_t )>( at<void*>( list->units[i], 0 ), unit_vt_seated )( list->units[i], s.seated != 0 );
 	}
 	at<uint32_t>( record, squad_direction ) = s.direction & 7;
 	alignas( 16 ) float place[4]            = { s.x, gt->ground_height( s.x, s.z ), s.z, 1 };

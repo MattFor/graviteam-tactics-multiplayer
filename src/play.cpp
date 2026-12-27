@@ -1,4 +1,5 @@
 #include "play.h"
+#include "engine.h"
 #include "orders.h"
 #include "placement.h"
 #include "units.h"
@@ -64,8 +65,8 @@ namespace
 	} platoons[most_platoons];
 	int platoon_count;
 
-	void ( *engine_pause )( void*, char );
-	void ( *engine_pace )( void*, int );
+	void( ENGINE* engine_pause )( void*, char );
+	void( ENGINE* engine_pace )( void*, int );
 
 	template <class T>
 	T& at( void* object, size_t offset )
@@ -309,7 +310,7 @@ namespace
 		return trigman && at<uint8_t>( trigman, trigman_over );
 	}
 
-	void on_pause( void* timer, char wanted )
+	void ENGINE on_pause( void* timer, char wanted )
 	{
 		// the mission's script starts and stops the time too: only the key of a player says that he is ready
 		size_t from   = ( size_t )( ( char* )__builtin_return_address( 0 ) - ( char* )GetModuleHandleA( "adv_interf.codelib" ) );
@@ -358,7 +359,7 @@ namespace
 		}
 	}
 
-	void on_pace( void* gamespec, int level )
+	void ENGINE on_pace( void* gamespec, int level )
 	{
 		engine_pace( gamespec, on ? 0 : level );
 	}

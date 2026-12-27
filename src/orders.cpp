@@ -1,4 +1,5 @@
 #include "orders.h"
+#include "engine.h"
 #include <cmath>
 #include <iterator>
 #include <windows.h>
@@ -25,7 +26,7 @@ namespace
 		uint32_t room, count;
 	};
 
-	using order_fn = int ( * )( void*, engine_order*, engine_list*, uint32_t*, char, int );
+	using order_fn = int( ENGINE* )( void*, engine_order*, engine_list*, uint32_t*, char, int );
 
 	const gtm_api*   gt;
 	orders::given_fn given;
@@ -45,7 +46,7 @@ namespace
 		return library && library == GetModuleHandleA( "adv_interf.codelib" );
 	}
 
-	int on_order( void* formation, engine_order* what, engine_list* who, uint32_t* extra, char queued, int last )
+	int ENGINE on_order( void* formation, engine_order* what, engine_list* who, uint32_t* extra, char queued, int last )
 	{
 		orders::order o = {};
 		if ( !depth && who->count && who->count <= orders::max_units )
@@ -73,7 +74,7 @@ namespace
 
 orders::unit orders::name_of( void* object )
 {
-	return { at<uint32_t>( object, object_uid ), at<uint32_t ( * )( void* )>( at<void*>( object, 0 ), object_vt_code )( object ) };
+	return { at<uint32_t>( object, object_uid ), at<uint32_t( ENGINE* )( void* )>( at<void*>( object, 0 ), object_vt_code )( object ) };
 }
 
 // Looks among the men and vehicles only, so a number from another PC never leads to another kind of object.

@@ -68,6 +68,11 @@ extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 		api->log( "multiplayer: this mod needs the modkit 1.3.0 or later" );
 		return 1;
 	}
+#ifndef _WIN64
+	// shortcut: every engine offset of this mod is of the 64-bit engine, remove this once the 32-bit ones are in
+	api->log( "multiplayer: this mod does not know the 32-bit engine yet" );
+	return 1;
+#endif
 	gt = api;
 	static session s;
 	units::start( gt );

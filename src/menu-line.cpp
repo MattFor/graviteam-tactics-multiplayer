@@ -1,6 +1,7 @@
 // The game has no function that adds a line to a page. So this loads a second page over the list, hides all of it but
 // one line, and puts that line between the lines of the list.
 #include "menu-line.h"
+#include "engine.h"
 #include <cstring>
 #include <iterator>
 #include <windows.h>
@@ -36,7 +37,7 @@ namespace
 		bool     shown;
 		char     f[0x12];
 	};
-	static_assert( sizeof( page ) == 0x1c0 );
+	static_assert( sizeof( void* ) == 4 || sizeof( page ) == 0x1c0 ); // the size in the 32-bit engine is not known
 
 	struct page_name
 	{
@@ -85,7 +86,7 @@ namespace
 	template <class... A>
 	void call( slot s, A... a )
 	{
-		( *reinterpret_cast<void ( *** )( void*, A... )>( pages ) )[s / 8]( pages, a... );
+		( *reinterpret_cast<void( ENGINE*** )( void*, A... )>( pages ) )[s / sizeof( void* )]( pages, a... );
 	}
 
 	page& at( unsigned index )
