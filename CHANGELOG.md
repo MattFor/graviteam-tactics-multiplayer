@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Tanks and soldiers of the host's game no longer jump or twitch on the screens of the other players. They move
+  smoothly.
 - A shell that a player fires by hand and that just misses a unit is a miss for everybody. In 1.5.0, another player could
   see a hit.
 

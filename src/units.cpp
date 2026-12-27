@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <unordered_map>
 #include <windows.h>
 
 namespace
@@ -15,7 +16,9 @@ namespace
 	const size_t human_wound   = 0xe5130; // adv_physic: void( human, int kind, float severity, hit*, int )
 
 	const size_t   unit_side          = offset( 0x820, 0x54c );
-	const size_t   unit_speed         = 0x1e0;                    // float[8]: along the axes, and around them
+	const size_t   unit_axes          = offset( 0x100, 0xb0 );    // float[3][4]: right, up, forward. The physics goes on from here
+	const size_t   unit_point         = 0x1c0;                    // float[4]
+	const size_t   unit_speed         = 0x1e0;                    // float[8]: along the axes of the map, and around those of the unit
 	const size_t   techn_roll_speed   = offset( 0x3840, 0x1270 ); // float m/s
 	const size_t   divisions_vt_squad = offset( 0x58, 0x30 );     // squad*( divisions, u32 code )
 	const size_t   squad_commander    = offset( 0x38c, 0x2a8 );   // four letters
@@ -47,11 +50,68 @@ namespace
 	{
 		return place && ( at<uint8_t>( place, place_away ) || at<uint8_t>( man, human_post ) );
 	}
+
+	const float full_turn = 6.2831853f;
+
+	// Guest: where a unit was in the host's last message, and how fast it goes on from there.
+	struct path
+	{
+		uint32_t code;
+		double   time;
+		float    x, z, yaw, speed_x, speed_z, turn;
+	};
+	std::unordered_map<uint16_t, path> paths;
+	double                             followed;
+
+	double seconds()
+	{
+		LARGE_INTEGER count, frequency;
+		QueryPerformanceCounter( &count );
+		QueryPerformanceFrequency( &frequency );
+		return ( double )count.QuadPart / ( double )frequency.QuadPart;
+	}
+
+	// units::place also resets the tilt and the wheels, which shows as a jerk. A small step does without it.
+	void nudge( void* unit, float x, float z, float turn )
+	{
+		float* point = &at<float>( unit, unit_point );
+		float* axes  = &at<float>( unit, unit_axes );
+		float  sine = sinf( turn ), cosine = cosf( turn );
+		point[0] += x, point[2] += z;
+		for ( int i = 0; i < 12; i += 4 )
+		{
+			float along = axes[i] * cosine + axes[i + 2] * sine;
+			axes[i + 2] = axes[i + 2] * cosine - axes[i] * sine;
+			axes[i]     = along;
+		}
+	}
+
+	void saw( void* unit, float x, float z, float yaw )
+	{
+		orders::unit me   = orders::name_of( unit );
+		path&        p    = paths[( uint16_t )me.uid];
+		double       time = seconds();
+		float        dt   = ( float )( time - p.time );
+		if ( p.code != me.code || dt > 1 )
+		{
+			p = { me.code, time, x, z, yaw, 0, 0, 0 };
+			return;
+		}
+		if ( dt > 0.03f ) // else two messages came at once
+		{
+			// the physics gets these speeds, and the host is not trusted: no unit is faster than 40 m/s
+			p.speed_x += ( std::clamp( ( x - p.x ) / dt, -40.0f, 40.0f ) - p.speed_x ) / 2;
+			p.speed_z += ( std::clamp( ( z - p.z ) / dt, -40.0f, 40.0f ) - p.speed_z ) / 2;
+			p.turn += ( std::clamp( remainderf( yaw - p.yaw, full_turn ) / dt, -3.0f, 3.0f ) - p.turn ) / 2;
+		}
+		p.time = time, p.x = x, p.z = z, p.yaw = yaw;
+	}
 } // namespace
 
 void units::start( const gtm_api* api )
 {
 	gt = api;
+	paths.clear();
 }
 
 uint32_t units::platoon( uint32_t code )
@@ -225,6 +285,64 @@ void units::rode( void* man )
 
 static void take( reader& r, const units::filter* deployment );
 
+// Each picture brings a unit a little nearer to the host's path, so nobody sees it jump.
+void units::follow()
+{
+	static void* list[4096];
+	double       time = seconds();
+	float        dt   = std::clamp( ( float )( time - followed ), 0.0f, 0.1f );
+	followed          = time;
+	int cars          = std::min( gt->units( "i_techn", list, 4096 ), 4096 );
+	int all           = cars + std::min( gt->units( "i_human", list + cars, 4096 - cars ), 4096 - cars );
+	for ( int i = 0; i < all; ++i )
+	{
+		void*             unit   = list[i];
+		orders::unit      me     = orders::name_of( unit );
+		auto              p      = paths.find( ( uint16_t )me.uid );
+		bool              is_car = i < cars;
+		gtm_vehicle_state car;
+		gtm_soldier_state man;
+		if ( p == paths.end() || p->second.code != me.code || time - p->second.time > 1 || ( is_car ? gt->vehicle_state( unit, &car ) : gt->soldier_state( unit, &man ) || !man.alive || !man.on_foot ) )
+		{
+			continue;
+		}
+		const path&  host  = p->second;
+		const float* point = &at<float>( unit, unit_point );
+		const float* front = &at<float>( unit, unit_axes ) + 8;
+		float        ahead = std::min( ( float )( time - host.time ), 0.3f );
+		float        x = host.x + host.speed_x * ahead - point[0], z = host.z + host.speed_z * ahead - point[2], off = hypotf( x, z );
+		float        now = is_car ? atan2f( front[0], front[2] ) : man.yaw, turn = is_car ? remainderf( host.yaw + host.turn * ahead - now, full_turn ) : 0;
+		if ( off > 20 )
+		{
+			float to[3] = { point[0] + x, point[1], point[2] + z };
+			units::place( unit, to, now + turn );
+			++corrected;
+			continue;
+		}
+		// what the player steers himself is ahead of the host, and a man takes his own steps
+		bool  own   = ( is_car ? gt->vehicle_taken() : gt->soldier_taken() ) == unit;
+		float slack = !is_car ? own ? 2 : 0.3f : own ? 0.5f + fabsf( car.speed ) * 0.3f
+		                                             : 0;
+		float part  = 1 - expf( -dt / ( own ? 1.0f : is_car ? 0.15f
+		                                                    : 0.5f ) );
+		float step  = off > slack ? part * ( 1 - slack / off ) : 0;
+		turn        = own && fabsf( turn ) < 0.1f ? 0 : turn * part;
+		nudge( unit, x * step, z * step, turn );
+		if ( is_car && !own ) // else its tracks stand still while it goes along
+		{
+			float* speed = &at<float>( unit, unit_speed );
+			speed[0] += ( host.speed_x - speed[0] ) * part, speed[2] += ( host.speed_z - speed[2] ) * part, speed[5] += ( host.turn - speed[5] ) * part;
+			float& roll = at<float>( unit, techn_roll_speed );
+			roll += ( host.speed_x * front[0] + host.speed_z * front[2] - roll ) * part;
+		}
+		gtm_place seat;
+		for ( int j = 0; is_car && gt->vehicle_kind( unit ) == GTM_GUN && !gt->vehicle_place( unit, j, &seat ); ++j )
+		{
+			seat.soldier ? nudge( seat.soldier, x * step, z * step, 0 ) : ( void )0; // the engine does not move the crew of a gun with it
+		}
+	}
+}
+
 void units::take_places( reader& r )
 {
 	take( r, nullptr );
@@ -278,9 +396,12 @@ static void take( reader& r, const units::filter* deployment )
 			}
 			float to[3]  = { x, car.position[1], z };
 			float off    = hypotf( x - car.position[0], z - car.position[2] );
-			float turned = fabsf( remainderf( yaw - atan2f( car.forward[0], car.forward[2] ), 6.2831853f ) );
-			float free   = 1.5f + fabsf( car.speed ) * 0.3f + ( gt->vehicle_taken() == unit ? 3.0f : 0.0f );
-			if ( off > ( deployment ? 0.1f : free ) || turned > ( deployment ? 0.05f : 0.35f ) )
+			float turned = fabsf( remainderf( yaw - atan2f( car.forward[0], car.forward[2] ), full_turn ) );
+			if ( !deployment )
+			{
+				saw( unit, x, z, yaw );
+			}
+			else if ( off > 0.1f || turned > 0.05f )
 			{
 				units::place( unit, to, yaw );
 				++corrected;
@@ -317,9 +438,12 @@ static void take( reader& r, const units::filter* deployment )
 				continue; // he walks: the engine would take him back to the gun after units::place
 			}
 		}
-		bool  foot = what & 4;
-		float free = gt->soldier_taken() == unit || !foot ? 5.0f : 2.5f; // who still climbs in counts as seated: the engine seats him
-		if ( foot == ( man.on_foot != 0 ) && hypotf( x - man.position[0], z - man.position[2] ) > free )
+		bool foot = what & 4;
+		if ( foot && man.on_foot )
+		{
+			saw( unit, x, z, yaw );
+		}
+		else if ( !foot && !man.on_foot && hypotf( x - man.position[0], z - man.position[2] ) > 5 ) // who still climbs in counts as seated: the engine seats him
 		{
 			float to[3] = { x, man.position[1], z };
 			units::place( unit, to, yaw );

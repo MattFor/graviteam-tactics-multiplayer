@@ -12,8 +12,11 @@ Each PC loads the same shipped mission and runs the whole battle. The players se
   the direction and the speed of each shell and bullet. The guest's game then fires the same weapon on the same way. When
   a guest fires himself, he sees the flash at once, and the shell flies when the host's answer is there. Artillery
   from outside the map is not shared: each game shows its own.
-- **Corrections**: the host sends the place, the direction and the state of each unit in turn. A small difference is
-  eased away, a large one is set at once.
+- **Corrections**: the host sends the place, the direction and the state of each unit in turn, up to 10 times in a
+  second. The guest works out from two messages how each unit goes on, and in each picture moves it a small step nearer
+  to that path (`units::follow`). It writes the place and the axes of the unit, and the physics goes on from there. The
+  engine's own function to put a unit somewhere also resets its tilt and its wheels, which shows as a jerk. It is used
+  only for a unit that is more than 20 m off, and in the deployment.
 - **What a player steers himself** goes to the host about 20 times in a second, and the host sends it to the others. Each
   game then steers the unit with the same input (`hand_set`).
 - **The time** runs and stops with the host's game. The host tells the others that the battle is over, and each game

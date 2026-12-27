@@ -21,8 +21,10 @@ namespace units
 	bool put_places( writer& w, int size, const filter& which );
 	// Host: the next vehicle whose damage has changed. Returns the number of bytes, 0 for none.
 	int next_damage( orders::unit& u, uint8_t* out, int size );
-	// Moves the units that are too far off, and lets die who is dead for the host.
+	// Learns the way of the units of the host, seats the men as there, and lets die who is dead for the host.
 	void take_places( reader& r );
+	// Guest, in each picture: leads the units along that way.
+	void follow();
 	// The same in the deployment, for the units that may stand there: each one exactly, and nothing else.
 	void take_deployment( reader& r, const filter& which );
 	// Guest, after the host has gone: nobody tells the men any more when they may come back.

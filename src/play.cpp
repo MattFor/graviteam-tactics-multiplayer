@@ -979,7 +979,8 @@ namespace
 		seated        = seated || !armor || ( platoon_count && own_tank() );
 		unsigned time = GetTickCount();
 		deploy( time );
-		s.host ? host_frame( time ) : ( void )0;
+		s.host ? host_frame( time ) : running ? units::follow()
+		                                      : ( void )0;
 		hands( time );
 		if ( void* trigman = gt->find( "i_trigman", "trigman" ) )
 		{
