@@ -2,12 +2,14 @@
 // Without this script the strip still scrolls, and a click opens the picture file.
 
 // A picture with data-film is a short film: it plays over the picture while more than half of it is on the screen.
-let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const toggled = new Set();
+const isPaused = (picture) => reduced !== toggled.has(picture.dataset.film);
 const watch = new IntersectionObserver(
 	(changes) => {
 		for (const { target, isIntersecting } of changes) {
 			let film = target.parentElement.querySelector("video");
-			if (!isIntersecting || paused) {
+			if (!isIntersecting || isPaused(target)) {
 				film?.pause();
 				continue;
 			}
@@ -39,9 +41,22 @@ function control(box) {
 	bar.className = "turn";
 	let at = 0;
 	let rest = 0;
+	let hold;
 
+	const currentFilm = () => strip.children[at]?.querySelector("[data-film]");
+	const name = strip.getAttribute("aria-label");
 	const show = () => {
 		place.textContent = `${at + 1} of ${total}`;
+		if (!hold) {
+			return;
+		}
+		const picture = currentFilm();
+		hold.hidden = !picture;
+		if (picture) {
+			const word = isPaused(picture) ? "Play" : "Pause";
+			hold.textContent = word;
+			hold.setAttribute("aria-label", `${word} film: ${name}`);
+		}
 	};
 	const step = (by) => {
 		at = (at + by + total) % total;
@@ -62,19 +77,26 @@ function control(box) {
 			show();
 		}, 100);
 	});
-	const name = strip.getAttribute("aria-label");
 	bar.append(
 		button("\u2039", `Previous picture: ${name}`, () => step(-1)),
 		place,
 		button("\u203a", `Next picture: ${name}`, () => step(1)),
 	);
 	if (strip.querySelector("[data-film]")) {
-		const hold = button(paused ? "Play" : "Pause", "Play or pause the films", () => {
-			paused = !paused;
-			for (const other of document.querySelectorAll(".hold")) {
-				other.textContent = paused ? "Play" : "Pause";
+		hold = button("", "", () => {
+			const picture = currentFilm();
+			if (!picture) {
+				return;
 			}
-			films(box);
+			const key = picture.dataset.film;
+			if (toggled.has(key)) {
+				toggled.delete(key);
+			} else {
+				toggled.add(key);
+			}
+			show();
+			watch.unobserve(picture);
+			watch.observe(picture);
 		});
 		hold.className = "hold";
 		bar.append(hold);
@@ -128,6 +150,9 @@ function enlarge(small, name, links, first) {
 	});
 	viewer.addEventListener("close", () => {
 		small.jump(large.at());
+		for (const picture of viewer.querySelectorAll("[data-film]")) {
+			watch.unobserve(picture);
+		}
 		viewer.remove();
 		films(document);
 	});
