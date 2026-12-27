@@ -6,7 +6,7 @@
 
 Mod for Graviteam Tactics and Steel Armor: Blaze of War that lets 2 to 8 players fight a battle over the internet.
 
-![Four views of the mod: the list of servers, the lobby with two players, the deployment, and a tank under Direct Control in the battle](docs/images/showcase.png)
+![Four views of the mod: the list of servers, the lobby with two players, the deployment, and the views of both players in the same battle](docs/images/showcase.png)
 
 ## Features
 

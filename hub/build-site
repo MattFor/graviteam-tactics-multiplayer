@@ -44,7 +44,19 @@ def keys(*names):
 
 
 # pictures that also exist as a short film (.mp4), which gallery.js plays over them
-MOVING = {"multiplayer-duel", "multiplayer-battle", "direct-control-fire", "minimap-drive", "cheat-menu-rapid-fire"}
+MOVING = {
+	"modkit-menu",
+	"multiplayer-duel",
+	"multiplayer-battle",
+	"direct-control-fire",
+	"direct-control-soldier",
+	"direct-control-sight",
+	"direct-control-steel-armor",
+	"minimap-drive",
+	"minimap-battle",
+	"cheat-menu-rapid-fire",
+	"cheat-menu-repair",
+}
 
 # name, one line for lists and search results, the pictures (name, what it shows), the sections of the page
 MODS = {
@@ -52,7 +64,8 @@ MODS = {
 		"name": "Modkit",
 		"text": "The mod loader. It comes first, because it loads the other mods. It changes no file of the game, and one menu has the options and keys of all mods. Programmers can write new mods with it.",
 		"pictures": {
-			"menu": "One menu has the options and keys of all mods",
+			"menu": "One menu has the options and keys of all mods, also during a battle",
+			"battle": "The mods in one battle: a Churchill tank under direct control, its status panel, and the minimap",
 			"code": "The start of a mod in C++",
 			"data": "The ammunition table of the game, printed by gtdata",
 		},
@@ -110,13 +123,13 @@ MODS = {
 		"text": "One key takes over any friendly tank, car, gun, aircraft or soldier: driving, aiming through the real sight, choice of shells, and soldiers in first person.",
 		"pictures": {
 			"fire": "A Panzer III under direct control drives and fires at a Sherman tank",
-			"tank": "A KV-1 tank under direct control fires in Mius-Front",
-			"steel-armor": "An M60A1 tank under direct control in Steel Armor, with the minimap",
-			"sight": "The view through the sight of a Sherman tank",
-			"commander": "The commander's view out of the hatch, with the list of controls",
-			"soldier": "A soldier with his rifle in first person",
-			"machine-gun": "Behind the machine gun on the turret of a Sherman",
-			"half-track": "A half-track with its squad on a road in Tunisia",
+			"soldier": "A soldier in first person runs with his squad, stops, aims and fires",
+			"sight": "Through the sight of a Churchill tank: the gun follows a moving tank, fires and hits",
+			"tank": "A T-34 tank under direct control attacks with its platoon in Mius-Front",
+			"steel-armor": "An M60A1 tank under direct control drives with its platoon and fires in Steel Armor",
+			"commander": "The commander's view out of the hatch of a Churchill tank, with infantry beside the tank",
+			"half-track": "An M3 half-track fires its machine gun, and its squad runs beside it",
+			"machine-gun": "Behind the machine gun of an M3 half-track",
 		},
 		"sections": {
 			"Features": bullets(
@@ -150,9 +163,9 @@ MODS = {
 		"text": "A small map in a corner of the screen: the ground, the friendly units, and the enemy units in sight. It shows the whole battle or the ground around one unit.",
 		"pictures": {
 			"drive": "The driven tank turns, and the platoon moves on the minimap",
-			"battle": "The minimap in the corner during a battle in Tunisia",
-			"units": "The minimap from near: a tank with its turret, soldiers, and the view of the camera",
-			"mius-front": "The minimap over a field in Mius-Front",
+			"battle": "Churchill tanks and infantry attack, and each unit moves on the minimap",
+			"units": "The minimap from near: tanks and soldiers of both sides, and the view of the camera",
+			"mius-front": "T-34 tanks and infantry attack in Mius-Front, with the minimap",
 			"options": "The options of the minimap in the menu of the mods",
 		},
 		"sections": {
@@ -185,9 +198,8 @@ MODS = {
 		"text": "Endless ammunition and fuel, no damage, instant loading and repairs, for one unit or a whole side. In multiplayer it is off unless the host allows it.",
 		"pictures": {
 			"rapid-fire": "The cheats switch the loading time off, and a Sherman fires shot after shot",
-			"page": "The page of the cheats over a Sherman tank",
-			"broken": "Before: the engine is broken and most shells are gone",
-			"repaired": "After: the tank is repaired and full of ammunition",
+			"repair": "A damaged Churchill tank: one line of the menu repairs all its red parts",
+			"page": "The page of the cheats during a battle in Tunisia",
 		},
 		"sections": {
 			"Features": bullets(
