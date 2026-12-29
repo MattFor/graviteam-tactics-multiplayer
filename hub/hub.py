@@ -61,6 +61,8 @@ KINDS = {
 	".mp4": "video/mp4",
 	".jpg": "image/jpeg",
 	".png": "image/png",
+	".gif": "image/gif",
+	".json": "application/json",
 	".ico": "image/x-icon",
 	".txt": "text/plain",
 	".xml": "application/xml",
