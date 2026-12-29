@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.6.0] - 22:38 CET 29-12-2026
 
 This version needs the modkit 1.5.0 or later. All players need this version.
 
@@ -98,6 +98,7 @@ This version needs the modkit 1.5.0 or later. All players need this version.
 - An encrypted connection from player to player, with an optional password.
 - The hub, which keeps the list of servers.
 
+[1.6.0]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.6.0
 [1.5.3]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.5.3
 [1.5.2]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.5.2
 [1.5.1]: https://github.com/MattFor/graviteam-tactics-multiplayer/releases/tag/v1.5.1
