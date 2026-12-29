@@ -22,6 +22,7 @@ add_library(multiplayer SHARED
 	src/session.cpp src/shots.cpp src/units.cpp third_party/monocypher/monocypher.c)
 target_sources(multiplayer PRIVATE $<IF:$<EQUAL:${CMAKE_SIZEOF_VOID_P},4>,src/menu-line-armor.cpp,src/menu-line.cpp>)
 set_source_files_properties(third_party/monocypher/monocypher.c PROPERTIES LANGUAGE CXX)
+set_source_files_properties(src/multiplayer.cpp PROPERTIES COMPILE_DEFINITIONS "ENGINE_MAP=\"${CMAKE_SOURCE_DIR}/src/engine.map\"" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/src/engine.map)
 target_link_libraries(multiplayer PRIVATE ws2_32 bcrypt winhttp)
 
 # cmake --install build --prefix "<game folder>"

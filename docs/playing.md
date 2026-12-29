@@ -39,6 +39,7 @@ so it fails when both routers give each connection another port. This is common 
 - The players send orders and numbers only. No file goes from one PC to another.
 - A PC takes no order from a guest for units that are not his.
 - Cheats of other mods are off unless the host allows them.
+- The host can switch the mod Direct Control off for all players: `Allow Direct Control` under `Own server`. It is on at first.
 - The password protects against strangers. A false server with a copied name gets a proof of the typed password,
   and can try passwords against it. Use a password that has no other use.
 

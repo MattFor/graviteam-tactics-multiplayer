@@ -8,37 +8,6 @@
 
 namespace
 {
-	// basic_game, Dec 18 2026: i_controls:controls has the pages of the interface.
-	enum slot
-	{
-		load_page   = 0x18,  // ( out handle, table file, page, shown )
-		show_page   = 0x30,  // ( page, shown, -1, -1 )
-		hide_line   = 0x68,  // ( line, hidden )
-		set_caption = 0x80,  // ( line, text, 3: the caption )
-		set_help    = 0x88,  // ( line, text, -1: no key of a text table )
-		set_place   = 0xc8,  // ( line, x y z w )
-		on_click    = 0x100, // ( page, message, handler, null )
-		shift_page  = 0x1d0  // ( page, x, y in pixels )
-	};
-
-	constexpr int line_size = 0x1f0;
-
-	struct page
-	{
-		char     a[0x90];
-		float    place[4];
-		char     b[0xb0];
-		char*    lines;
-		char     c[4];
-		unsigned count;
-		char     d[0x10];
-		unsigned font;
-		char     e[0x39];
-		bool     shown;
-		char     f[0x12];
-	};
-	static_assert( sizeof( page ) == 0x1c0 );
-
 	struct page_name
 	{
 		uint16_t length;
@@ -83,15 +52,21 @@ namespace
 	unsigned       list, own;
 	bool           done;
 
-	template <class... A>
-	void call( slot s, A... a )
+	template <class T>
+	T& at( char* object, size_t offset )
 	{
-		( *reinterpret_cast<void( ENGINE*** )( void*, A... )>( pages ) )[s / sizeof( void* )]( pages, a... );
+		return *reinterpret_cast<T*>( object + offset );
 	}
 
-	page& at( unsigned index )
+	template <class... A>
+	void call( size_t slot, A... a )
 	{
-		return ( *reinterpret_cast<page**>( pages + 0x170 ) )[index];
+		( *reinterpret_cast<void( ENGINE*** )( void*, A... )>( pages ) )[slot / sizeof( void* )]( pages, a... );
+	}
+
+	char* page( unsigned index )
+	{
+		return at<char*>( pages, controls_pages ) + index * page_size;
 	}
 
 	unsigned handle( unsigned index, unsigned line = 0xfff )
@@ -101,8 +76,8 @@ namespace
 
 	bool find_list()
 	{
-		page_name* names = *reinterpret_cast<page_name**>( pages + 0x1a0 );
-		unsigned   count = *reinterpret_cast<unsigned*>( pages + 0x1ac );
+		page_name* names = at<page_name*>( pages, controls_names );
+		unsigned   count = at<unsigned>( pages, controls_names + 0xc );
 		for ( unsigned i = 0; i < count; ++i )
 		{
 			if ( !strcmp( names[i].text, "first" ) )
@@ -114,16 +89,17 @@ namespace
 		return false;
 	}
 
-	bool is_the_list( const page& p )
+	bool is_the_list( char* p )
 	{
-		for ( unsigned i = 0; p.count == std::size( known ) && i < p.count; ++i )
+		const unsigned count = at<unsigned>( p, page_lines + 0xc );
+		for ( unsigned i = 0; count == std::size( known ) && i < count; ++i )
 		{
-			if ( strcmp( *reinterpret_cast<const char**>( p.lines + i * line_size + 0x40 ), known[i].name ) )
+			if ( strcmp( at<const char*>( at<char*>( p, page_lines ) + i * line_size, line_name ), known[i].name ) )
 			{
 				return false;
 			}
 		}
-		return p.count == std::size( known );
+		return count == std::size( known );
 	}
 
 	// The list keeps its height: one more line fits when all move closer together.
@@ -132,10 +108,10 @@ namespace
 		return top - ( top - height + ( below ? step : 0 ) ) * ( top - bottom ) / ( top - bottom + step );
 	}
 
-	void place( unsigned page, unsigned line, float x, float y )
+	void put( unsigned page, unsigned line, float x, float y )
 	{
 		float offset[4] = { x, y, 0, 0 };
-		call( set_place, handle( page, line ), offset );
+		call( controls_vt_set_place, handle( page, line ), offset );
 	}
 
 	void clicked( void*, unsigned, void* )
@@ -147,26 +123,26 @@ namespace
 	// its own sheet: two pages with the same sheet would move and hide their lines together.
 	bool load()
 	{
-		if ( !is_the_list( at( list ) ) )
+		if ( !is_the_list( page( list ) ) )
 		{
 			return false;
 		}
 		unsigned out = ~0u;
-		call( load_page, &out, "tabs\\menu.cfgpack", "first_left", false );
+		call( controls_vt_load_page, &out, "tabs\\menu.cfgpack", "first_left", false );
 		own = out >> 12;
-		if ( out == ~0u || !is_the_list( at( own ) ) )
+		if ( out == ~0u || !is_the_list( page( own ) ) )
 		{
 			return false;
 		}
-		page &from = at( list ), &to = at( own );
-		memcpy( to.place, from.place, sizeof to.place );
-		to.font = from.font;
-		for ( int field : { 0x4c, 0x50, 0x158 } ) // the colours, and the text in the middle
+		char *from = page( list ), *to = page( own );
+		memcpy( to + page_place, from + page_place, 4 * sizeof( float ) );
+		at<unsigned>( to, page_font ) = at<unsigned>( from, page_font );
+		for ( const size_t field : { line_colour.value, line_colour2.value, line_middle.value } )
 		{
-			memcpy( to.lines + campaign * line_size + field, from.lines + campaign * line_size + field, 4 );
+			memcpy( at<char*>( to, page_lines ) + campaign * line_size + field, at<char*>( from, page_lines ) + campaign * line_size + field, 4 );
 		}
-		call( shift_page, handle( own ), 1, 0 ); // a change makes the game lay the page out again
-		call( shift_page, handle( own ), 0, 0 );
+		call( controls_vt_shift_page, handle( own ), 1, 0 ); // a change makes the game lay the page out again
+		call( controls_vt_shift_page, handle( own ), 0, 0 );
 		return true;
 	}
 
@@ -181,17 +157,17 @@ namespace
 			if ( i >= first_line )
 			{
 				float height = known[i].height;
-				place( list, i, 0, squeezed( height, height < known[campaign].height ) - height );
-				call( hide_line, handle( own, i ), i != campaign );
+				put( list, i, 0, squeezed( height, height < known[campaign].height ) - height );
+				call( controls_vt_hide_line, handle( own, i ), i != campaign );
 			}
 		}
 		// The lines hang on the sheet, and a hidden sheet hides them. So it leaves the screen, and the line comes back.
-		place( own, back_tab, 0, -away );
-		place( own, campaign, -left_sheet, away + squeezed( known[campaign].height, true ) - known[campaign].height );
-		call( set_caption, handle( own, campaign ), "MULTIPLAYER", 3 );
-		call( set_help, handle( own, campaign ), "Battles with other players over the internet", -1 );
+		put( own, back_tab, 0, -away );
+		put( own, campaign, -left_sheet, away + squeezed( known[campaign].height, true ) - known[campaign].height );
+		call( controls_vt_set_caption, handle( own, campaign ), "MULTIPLAYER", 3 );
+		call( controls_vt_set_help, handle( own, campaign ), "Battles with other players over the internet", -1 );
 		handler h = { clicked, nullptr, nullptr };
-		call( on_click, handle( own ), "do_mm_campaign", &h, nullptr );
+		call( controls_vt_on_click, handle( own ), "do_mm_campaign", &h, nullptr );
 		return true;
 	}
 } // namespace
@@ -217,8 +193,8 @@ void menu_line::frame()
 			pages = nullptr;
 		}
 	}
-	if ( pages && at( own ).shown != at( list ).shown )
+	if ( pages && at<bool>( page( own ), page_shown ) != at<bool>( page( list ), page_shown ) )
 	{
-		call( show_page, handle( own ), at( list ).shown, ~0u, ~0u );
+		call( controls_vt_show_page, handle( own ), at<bool>( page( list ), page_shown ), ~0u, ~0u );
 	}
 }

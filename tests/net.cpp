@@ -740,7 +740,7 @@ namespace
 
 		const net_address endpoints[] = { { 0x01020304, 5000 }, { 0xc0a80002, 5000 } };
 		good                          = update_body( 3, endpoints, 2 ) == "{\"endpoints\":[\"1.2.3.4:5000\",\"192.168.0.2:5000\"],\"players\":3}";
-		good                          = good && create_body( s, endpoints, 1 ) == "{\"endpoints\":[\"1.2.3.4:5000\"],\"protocol\":2,\"players\":1,\"max\":8,\"locked\":true,\"name\":\"\\\"Tiger\\\" \\\\ \xc5\xbb\xc3\xb3\xc5\x82w\",\"game\":\"mius\",\"build\":\"7.90-B\",\"mission\":\"hill_609\",\"mode\":\"versus\",\"key\":\"" + hex32 + "\"}";
+		good                          = good && create_body( s, endpoints, 1 ) == "{\"endpoints\":[\"1.2.3.4:5000\"],\"protocol\":3,\"players\":1,\"max\":8,\"locked\":true,\"name\":\"\\\"Tiger\\\" \\\\ \xc5\xbb\xc3\xb3\xc5\x82w\",\"game\":\"mius\",\"build\":\"7.90-B\",\"mission\":\"hill_609\",\"mode\":\"versus\",\"key\":\"" + hex32 + "\"}";
 		check( "the requests to the hub", good );
 	}
 

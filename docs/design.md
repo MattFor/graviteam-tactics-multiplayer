@@ -54,11 +54,25 @@ alone would drift apart, and corrections alone would need far more data.
 
 ## Other mods
 
-- Direct Control: the host accepts it for the player's own units only.
+- Direct Control: the host accepts it for the player's own units only. With `Allow Direct Control` off, the modkit of each
+  player refuses to give a unit to a mod, and the host drops the messages that steer one.
 - Minimap: it shows only what the player's own side sees. Nothing to change.
 - Cheat Menu: off in a multiplayer battle, unless the host allows cheats. Then it works in the host's game only, because
   damage and ammunition are decided there.
 - Each mod can ask the modkit if a multiplayer battle runs (`session`).
+
+## A new place in the engine
+
+The mod finds its addresses and offsets in each build of the game with `engine_find` of the modkit. They are the `PLACE`
+lines of `src/places.h`: a name, the number of the tactics games and the number of Steel Armor. `src/engine.map` holds the
+code that tells where they are. For a new place:
+
+1. Add the line to `src/places.h` with its number in the build that the map is made from.
+2. When its name starts in a new way, say in `tools/places.py` which object it belongs to.
+3. Make the map, with `FOLDER` as `bin/rel/x64` of that build:
+   `../graviteam-tactics-modkit/tools/gtmap build FOLDER --header src/places.h --spec tools/places.py --map src/engine.map`
+
+When one place is not found at the start, the whole mod stays off, because a wrong battle is worse than none.
 
 ## The line in the main menu
 
@@ -84,7 +98,7 @@ places of one field. The protocol is the same, and the hub keeps the games apart
   up to 2 seconds, until the shell leaves the gun.
 - **Menu**: the spare list is the page `first` (`src/menu-line-armor.cpp`).
 
-# Protocol, version 2
+# Protocol, version 3
 
 ## Hub (HTTPS, JSON, at most 4 KB for a body)
 

@@ -20,8 +20,8 @@ struct session
 	uint8_t     server[16];   // the id from the hub
 	uint8_t     host_key[32]; // the public half, for the others
 	char        password[33];
-	bool        versus, cheats;
-	int         me; // the own place in players; the host has 0
+	bool        versus, cheats, control; // control: the players may steer units themselves
+	int         me;                      // the own place in players; the host has 0
 	player      players[most];
 	net_address ends[most]; // where the others are, as in players. A guest knows only the host
 };

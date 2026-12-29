@@ -11,12 +11,12 @@
 #include "units.h"
 #include <cstdio>
 #include <cstring>
+#include <vector>
 #include <windows.h>
 
 namespace
 {
 	const gtm_api* gt;
-	bool           is_dec27;
 
 	// The game draws nothing while another window is in front, but the lobby must go on.
 	void CALLBACK background( HWND, UINT, UINT_PTR, DWORD )
@@ -68,31 +68,53 @@ namespace
 	}
 } // namespace
 
-void engine_init( void* base_shell )
-{
 #ifdef _WIN64
-	auto base = ( uint8_t* )base_shell;
-	auto nt   = base ? ( IMAGE_NT_HEADERS* )( base + ( ( IMAGE_DOS_HEADER* )base )->e_lfanew ) : nullptr;
-	is_dec27  = nt && nt->FileHeader.TimeDateStamp == 0x6b3044a6;
-#else
-	( void )base_shell;
-#endif
+asm( ".section .rdata,\"dr\"\n"
+     "	.balign 16\n"
+     "engine_map:\n"
+     "	.incbin \"" ENGINE_MAP "\"\n"
+     "engine_map_end:\n"
+     "	.text" );
+extern "C" const char engine_map[], engine_map_end[];
+
+bool engine_init( const gtm_api* api )
+{
+	std::vector<gtm_found> found;
+	for ( place* p = place::first; p; p = p->next )
+	{
+		found.push_back( { p->name, 0 } );
+	}
+	const int lost = api->engine_find( engine_map, ( size_t )( engine_map_end - engine_map ), found.data(), ( int )found.size() );
+	size_t    i    = 0;
+	for ( place* p = place::first; p; p = p->next )
+	{
+		p->value = found[i++].value;
+	}
+	return !lost;
 }
 
-bool engine_dec27()
+// The modkit refuses a multiplayer.dll without it: versions before 1.6.0 write to wrong places in a new build of the game.
+extern "C" __declspec( dllexport ) const int gtm_mod_finds_engine = 1;
+#else
+bool engine_init( const gtm_api* )
 {
-	return is_dec27;
+	return true;
 }
+#endif
 
 extern "C" __declspec( dllexport ) int gtm_mod_init( const gtm_api* api )
 {
-	if ( api->version < 4 )
+	if ( api->version < 5 )
 	{
-		api->log( "multiplayer: this mod needs the modkit 1.3.0 or later" );
+		api->log( "multiplayer: this mod needs the modkit 1.5.0 or later" );
 		return 1;
 	}
 	gt = api;
-	engine_init( gt->module( "base_shell" ) );
+	if ( !engine_init( gt ) )
+	{
+		gt->log( "multiplayer: this build of the game is too different: the mod stays off until it is updated" );
+		return 1;
+	}
 	static session s;
 	units::start( gt );
 	gt->add_command( "mp", "the state of the multiplayer battle, for tests", command, nullptr );

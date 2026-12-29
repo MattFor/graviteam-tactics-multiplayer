@@ -4,6 +4,7 @@
 Usage: [GTCTL=PATH] [GT_MISSION=NAME] [GT_APP=286280] tests/two-players HOST_SANDBOX GUEST_SANDBOX [coop|versus]
 
 With GT_APP=286280, Steel Armor: a tank for each player, a shot, the time, the end. This needs the Direct Control mod too.
+With the Direct Control mod in both folders, versus is a battle whose host does not allow it, and coop one that does.
 Both folders come from `gtctl sandbox DIR`, with the modkit and this mod inside, and are only for tests: the script
 writes the mod's settings. Linux only.
 """
@@ -199,8 +200,8 @@ def fight(host, guest, tank, enemy):
 	"""The guest aims and fires until a shell does damage in the host's game."""
 	before, clicks, end = host.units()[enemy][-3], 0, time.monotonic() + 90
 	while time.monotonic() < end:
-		x, y, z = map(float, guest.cmd("read", "f32", f"@i_techn:{tank}+1c0", "3").split())
-		ex, ey, ez = map(float, guest.cmd("read", "f32", f"@i_techn:{enemy}+1c0", "3").split())
+		x, y, z = map(float, guest.cmd("read", "f32", f"@i_techn:{tank}+unit_position", "3").split())
+		ex, ey, ez = map(float, guest.cmd("read", "f32", f"@i_techn:{enemy}+unit_position", "3").split())
 		far = math.hypot(ex - x, ez - z)
 		guest.cmd("direct-control", "look", str(math.atan2(ex - x, ez - z)), str(math.atan2(ey - y - 3, far + 11)))
 		if f"unit {enemy}" in guest.cmd("direct-control", "aim"):
@@ -256,6 +257,12 @@ def tactics(host, guest):
 	cars = [n for n, w in there.items() if w[2] == "car" and w[1] == side]
 	theirs = [n for n, w in there.items() if w[2] == "car" and w[1] != side]
 	check("both sides have vehicles", cars and theirs)
+	if cars and (guest.folder / "modkit/mods/direct-control.dll").exists():
+		allowed = MODE == "coop"
+		check(f"the guest can{'' if allowed else 'not'} take a tank", guest.cmd("direct-control", "take", cars[0]).startswith("ok") == allowed)
+		time.sleep(2)
+		check("and the host sees that he goes on", "running 1" in host.cmd("mp", "state"))
+		guest.cmd("direct-control", "release")
 	if cars and theirs:
 		x, z = float(there[cars[0]][3]), float(there[cars[0]][4])
 		check("the guest's order goes to the host", guest.cmd("mp", "go", cars[0], str(x + 60), str(z)) == "sent")
@@ -269,11 +276,9 @@ def tactics(host, guest):
 	check("a gun has a crew", crew)
 	if crew:
 		man = crew[0]
-		seat = int(host.cmd("read", "u32", f"@i_human:{man}+2678", "1").split()[-1])
-		log = (host.folder / "modkit/modkit.log").read_text(errors="replace")
-		vehicle_off = "3598" if "engine build Dec 27 2026" in log else "3588"
-		place = f"[[@i_human:{man}+{vehicle_off}]+2050]+{seat * 0x190:x}"
-		x, y, z = map(float, host.cmd("read", "f32", f"@i_human:{man}+1c0", "3").split()[-3:])
+		seat = int(host.cmd("read", "u32", f"@i_human:{man}+human_pose-8", "1").split()[-1])
+		place = f"[[@i_human:{man}+human_vehicle]+techn_places]+{seat * 0x190:x}"
+		x, y, z = map(float, host.cmd("read", "f32", f"@i_human:{man}+unit_position", "3").split()[-3:])
 		host.cmd("write", "f32", f"{place}+90", str(x + 9), str(y), str(z), "1")
 		host.cmd("write", "u8", f"{place}+a0", "1")
 		time.sleep(12)
@@ -316,9 +321,7 @@ def main():
 		for game, name in ((host, "Host"), (guest, "Guest")):
 			game.ctl("stop")
 			(game.folder / "modkit/modkit.log").write_text("")
-			settings = (
-				f"hub=http://localhost:{port}\nname={name}\nserver=Test battle\nversus={MODE == 'versus':d}\nplayers=2\nbattle={missions.index(MISSION)}\n"
-			)
+			settings = f"hub=http://localhost:{port}\nname={name}\nserver=Test battle\nversus={MODE == 'versus':d}\ncontrol={MODE == 'coop':d}\nplayers=2\nbattle={missions.index(MISSION)}\n"
 			(game.folder / "modkit/mods/multiplayer.ini").write_text("[multiplayer]\n" + settings)
 		play(host, guest)
 	finally:

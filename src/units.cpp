@@ -10,31 +10,7 @@
 
 namespace
 {
-	// vehicle: void( unit, float[4], float yaw, u8 use_place, u8 use_yaw, u8 0, u8 on_ground ); man: the first five. Steel Armor: both without the last one
-	const size_t unit_vt_place = offset( 0x88, 0x48 );
-	const size_t human_health  = offset( 0x7f8, 0x538 );
-	size_t       human_wound()
-	{
-		return tactics_rva( 0xeee70, 0xe5130 );
-	} // adv_physic: void( human, int kind, float severity, hit*, int )
-
-	const size_t   unit_side          = offset( 0x820, 0x54c );
-	const size_t   unit_axes          = offset( 0x100, 0xb0 );    // float[3][4]: right, up, forward. The physics goes on from here
-	const size_t   unit_point         = 0x1c0;                    // float[4]
-	const size_t   unit_speed         = 0x1e0;                    // float[8]: along the axes of the map, and around those of the unit
-	const size_t   techn_roll_speed   = offset( 0x3840, 0x1270 ); // float m/s
-	const size_t   divisions_vt_squad = offset( 0x58, 0x30 );     // squad*( divisions, u32 code )
-	const size_t   squad_commander    = offset( 0x38c, 0x2a8 );   // four letters
-	const uint32_t person = 0x52455355, computer = 0x4d454e45;    // "USER", "ENEM"
-	const size_t   techn_places = 0x2050;                         // place[], one for each man of the crew
-	const size_t   place_size   = 0x190;
-	const size_t   place_point  = 0x90; // float[4]
-	const size_t   place_away   = 0xa0; // u8: he goes to the point instead of his place, to fetch shells
-	size_t         human_post()
-	{
-		return tactics_rva( 0x4a7d, 0x49cd );
-	} // u8: his gun does not need him, and he waits at a random spot behind it
-
+	const uint32_t person = 0x52455355, computer = 0x4d454e45; // "USER", "ENEM"
 	const gtm_api* gt;
 	int            corrected; // for the test
 
@@ -54,7 +30,7 @@ namespace
 
 	bool away( void* man, void* place )
 	{
-		return place && ( at<uint8_t>( place, place_away ) || at<uint8_t>( man, human_post() ) );
+		return place && ( at<uint8_t>( place, place_away ) || at<uint8_t>( man, human_post ) );
 	}
 
 	const float full_turn = 6.2831853f;
@@ -80,8 +56,8 @@ namespace
 	// units::place also resets the tilt and the wheels, which shows as a jerk. A small step does without it.
 	void nudge( void* unit, float x, float z, float turn )
 	{
-		float* point = &at<float>( unit, unit_point );
-		float* axes  = &at<float>( unit, unit_axes );
+		float* point = &at<float>( unit, unit_position );
+		float* axes  = &at<float>( unit, unit_matrix );
 		float  sine = sinf( turn ), cosine = cosf( turn );
 		point[0] += x, point[2] += z;
 		for ( int i = 0; i < 12; i += 4 )
@@ -168,7 +144,7 @@ void units::place( void* unit, const float position[3], float yaw )
 	alignas( 16 ) float point[4] = { position[0], position[1], position[2], 1 };
 	float               speed[8], roll = 0;
 	bool                car = gt->vehicle_kind( unit ) >= 0;
-	memcpy( speed, &at<float>( unit, unit_speed ), sizeof speed );
+	memcpy( speed, &at<float>( unit, unit_velocity ), sizeof speed );
 	roll        = car ? at<float>( unit, techn_roll_speed ) : 0;
 	void* place = at<void*>( at<void*>( unit, 0 ), unit_vt_place );
 #ifdef _WIN64
@@ -177,7 +153,7 @@ void units::place( void* unit, const float position[3], float yaw )
 	( ( void( ENGINE* )( void*, float*, float, char, char, char ) )place )( unit, point, yaw, 1, 1, 0 );
 #endif
 	// the engine stops a unit that it puts somewhere: a small correction must not
-	memcpy( &at<float>( unit, unit_speed ), speed, sizeof speed );
+	memcpy( &at<float>( unit, unit_velocity ), speed, sizeof speed );
 	if ( car )
 	{
 		at<float>( unit, techn_roll_speed ) = roll;
@@ -313,8 +289,8 @@ void units::follow()
 			continue;
 		}
 		const path&  host  = p->second;
-		const float* point = &at<float>( unit, unit_point );
-		const float* front = &at<float>( unit, unit_axes ) + 8;
+		const float* point = &at<float>( unit, unit_position );
+		const float* front = &at<float>( unit, unit_matrix ) + 8;
 		float        ahead = std::min( ( float )( time - host.time ), 0.3f );
 		float        x = host.x + host.speed_x * ahead - point[0], z = host.z + host.speed_z * ahead - point[2], off = hypotf( x, z );
 		float        now = is_car ? atan2f( front[0], front[2] ) : man.yaw, turn = is_car ? remainderf( host.yaw + host.turn * ahead - now, full_turn ) : 0;
@@ -336,7 +312,7 @@ void units::follow()
 		nudge( unit, x * step, z * step, turn );
 		if ( is_car && !own ) // else its tracks stand still while it goes along
 		{
-			float* speed = &at<float>( unit, unit_speed );
+			float* speed = &at<float>( unit, unit_velocity );
 			speed[0] += ( host.speed_x - speed[0] ) * part, speed[2] += ( host.speed_z - speed[2] ) * part, speed[5] += ( host.turn - speed[5] ) * part;
 			float& roll = at<float>( unit, techn_roll_speed );
 			roll += ( host.speed_x * front[0] + host.speed_z * front[2] - roll ) * part;
@@ -536,7 +512,7 @@ void units::test( const char* args, char* reply, size_t size )
 	else if ( !armor && man && !strncmp( args, "wound", 5 ) )
 	{
 		alignas( 16 ) static char hit[0x400];
-		( ( void ( * )( void*, int, float, void*, int ) )( ( char* )gt->module( "adv_physic" ) + human_wound() ) )( man, ( int )a, b, hit, -1 );
+		( ( void ( * )( void*, int, float, void*, int ) )( ( char* )gt->module( "adv_physic" ) + human_wound ) )( man, ( int )a, b, hit, -1 );
 	}
 	if ( man )
 	{

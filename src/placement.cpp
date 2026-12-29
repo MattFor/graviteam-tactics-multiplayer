@@ -5,23 +5,8 @@
 #include <cmath>
 #include <vector>
 
-// Builds of 27 and 18 December 2026, adv_game.
 namespace
 {
-	const size_t intereff_deployment = 0x1009; // u8
-	const size_t placer_vt_put       = 0x18;   // u8( placer, u32 squad, float[4], float* direction or NULL )
-	const size_t divisions_vt_squad  = 0x58;   // squad*( divisions, u32 )
-	const size_t divisions_vt_units  = 0xa8;   // struct { void** units; u32 room, count }*( divisions, u32 )
-	const size_t divisions_vt_area   = 0xb8;   // float[4]*( divisions, u32 ): least x and z, greatest x and z
-	const size_t squad_place         = 0x100;  // float[4]
-	const size_t squad_direction     = 0x39c;  // u32
-	const size_t squad_cell          = 0x3a0;  // u32 cell, u32 kind
-	const size_t unit_vt_seated      = 0x350;  // void( unit, u8 )
-	size_t       human_seated()
-	{
-		return tactics_rva( 0x34af, 0x349f );
-	} // u8
-
 	struct squad
 	{
 		uint32_t code, direction;
@@ -73,7 +58,7 @@ namespace
 		{
 			if ( gt->vehicle_kind( list->units[i] ) < 0 )
 			{
-				return at<uint8_t>( list->units[i], human_seated() ) != 0;
+				return at<uint8_t>( list->units[i], human_seated ) != 0;
 			}
 		}
 		return 0;

@@ -20,7 +20,7 @@ Mod for Graviteam Tactics and Steel Armor: Blaze of War that lets 2 to 8 players
 
 - Graviteam Tactics: Tunisia 1943 or Mius-Front, or Steel Armor: Blaze of War, from Steam. All players need the same
   game. The games are tested on Windows 11 and on Linux with Proton, battles in Steel Armor on Linux only.
-- [Graviteam Tactics Modkit](https://github.com/MattFor/graviteam-tactics-modkit) 1.4.0 or later, which loads the mod.
+- [Graviteam Tactics Modkit](https://github.com/MattFor/graviteam-tactics-modkit) 1.5.0 or later, which loads the mod.
   It cannot be installed together with the co-op mod gtmf-coop: both have a file `dinput8.dll`.
 
 Battles are tested with up to three players so far. The mod plays the missions of the game, not its campaigns.

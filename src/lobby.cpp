@@ -7,6 +7,7 @@
 #include "session.h"
 #include "wire.h"
 #include <cstdio>
+#include <ctime>
 #include <windows.h>
 
 // clang-format off
@@ -88,8 +89,21 @@ namespace
 				                                                                                                                                       : "not ready" );
 			}
 		}
-		snprintf( title, sizeof title, "%s   %s%s", server, mission, s.cheats ? "   cheats on" : "" );
+		snprintf( title, sizeof title, "%s   %s%s%s", server, mission, s.cheats ? "   cheats on" : "", s.control ? "" : "   no Direct Control" );
 		page::lobby( title, lines, count, s.host, s.versus );
+	}
+
+	// Two players need the same game: the day on which its engine was built.
+	void game_build( char ( &out )[33] )
+	{
+		if ( armor )
+		{
+			strcpy( out, "5.81" );
+			return;
+		}
+		auto         base = ( const char* )gt->module( "base_shell" );
+		const time_t made = ( ( const IMAGE_NT_HEADERS* )( base + ( ( const IMAGE_DOS_HEADER* )base )->e_lfanew ) )->FileHeader.TimeDateStamp + 2 * 3600; // the studio's clock
+		strftime( out, sizeof out, "%Y-%m-%d", gmtime( &made ) );
 	}
 
 	void send_state()
@@ -102,7 +116,7 @@ namespace
 				continue;
 			}
 			writer w;
-			w.put( ( uint8_t )state ).text( server ).text( mission ).raw( image_hash, 32 ).put( ( uint8_t )s.versus ).put( ( uint8_t )s.cheats ).put( ( uint8_t )i ).raw( s.players[i].ticket, 16 ).raw( s.host_key, 32 );
+			w.put( ( uint8_t )state ).text( server ).text( mission ).raw( image_hash, 32 ).put( ( uint8_t )s.versus ).put( ( uint8_t )s.cheats ).put( ( uint8_t )s.control ).put( ( uint8_t )i ).raw( s.players[i].ticket, 16 ).raw( s.host_key, 32 );
 			for ( const player& p : s.players )
 			{
 				w.put( p.used ).put( p.ready ).put( p.side ).text( p.name );
@@ -169,8 +183,7 @@ namespace
 			hub_server entry = {};
 			snprintf( entry.name, sizeof entry.name, "%s", server );
 			snprintf( entry.game, sizeof entry.game, "%s", game_name() );
-			snprintf( entry.build, sizeof entry.build, armor ? "5.81" : engine_dec27() ? "2026-12-27"
-			                                                                           : "2026-12-18" );
+			game_build( entry.build );
 			snprintf( entry.mission, sizeof entry.mission, "%s", mission );
 			snprintf( entry.mode, sizeof entry.mode, "%s", s.versus ? "versus" : "coop" );
 			entry.players = 1, entry.max = most_players, entry.locked = *s.password;
@@ -359,7 +372,7 @@ namespace
 		char    name[33];
 		uint8_t hash[32];
 		r.text( server ), r.text( name ), r.raw( hash, 32 );
-		s.versus = r.get<uint8_t>() != 0, s.cheats = r.get<uint8_t>() != 0, s.me = r.get<uint8_t>() % session::most;
+		s.versus = r.get<uint8_t>() != 0, s.cheats = r.get<uint8_t>() != 0, s.control = r.get<uint8_t>() != 0, s.me = r.get<uint8_t>() % session::most;
 		uint8_t ticket[16];
 		r.raw( ticket, 16 ), r.raw( s.host_key, 32 );
 		for ( player& p : s.players )
@@ -430,7 +443,7 @@ namespace
 		}
 		if ( open() )
 		{
-			s.host = true, s.versus = c.versus, s.cheats = c.cheats;
+			s.host = true, s.versus = c.versus, s.cheats = c.cheats, s.control = c.control;
 			s.players[0].used = 1, s.players[0].ready = 1, s.players[0].peer = -1;
 			most_players = c.players;
 			snprintf( server, sizeof server, "%s", c.server );

@@ -20,7 +20,7 @@ namespace page
 		const char*    password; // "" for none
 		const mission* what;
 		int            players;
-		bool           versus, cheats;
+		bool           versus, cheats, control;
 	};
 
 	struct actions

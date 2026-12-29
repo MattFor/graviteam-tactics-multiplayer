@@ -4,15 +4,9 @@
 #include <iterator>
 #include <windows.h>
 
-// Build of 18 December 2026, and Steel Armor 5.81. The modkit switches itself off on another build, and then no mod runs.
 namespace
 {
-	const size_t intereff_formation = offset( 0x2f8, 0x24c );
-	const size_t formation_vt_order = offset( 0x80, 0x40 ); // int ( formation, order*, list*, extra*, queued, -1 ): the way of all orders. Steel Armor: without the -1
-	const size_t object_uid         = offset( 0x70, 0x5c );
-	const size_t object_vt_code     = offset( 0x2a0, 0x14c ); // uint32 ( object )
-	const size_t unit_side          = offset( 0x820, 0x54c );
-	const size_t interface_code[]   = { 0x7ecd0, 0xc5000 }; // Steel Armor, adv_game: the map and the panels
+	const size_t interface_code[] = { 0x7ecd0, 0xc5000 }; // Steel Armor, adv_game: the map and the panels
 
 	struct alignas( 16 ) engine_order
 	{
@@ -88,7 +82,7 @@ namespace
 
 orders::unit orders::name_of( void* object )
 {
-	return { at<uint32_t>( object, object_uid ), at<uint32_t( ENGINE* )( void* )>( at<void*>( object, 0 ), object_vt_code )( object ) };
+	return { at<uint32_t>( object, object_uid ), at<uint32_t( ENGINE* )( void* )>( at<void*>( object, 0 ), unit_vt_code )( object ) };
 }
 
 // Looks among the men and vehicles only, so a number from another PC never leads to another kind of object.

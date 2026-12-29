@@ -22,6 +22,7 @@ namespace
 		players,
 		host_password,
 		cheats,
+		control,
 		host,
 		lobby_title,
 		first_player,
@@ -43,7 +44,7 @@ namespace
 	const char*    normal[rows]; // the label of a row while it is shown
 	char           server_lines[page::most_servers][80], player_lines[page::most_players][80], title[80], message[80];
 	char           my_name[25] = "Player", my_server[41] = "Graviteam battle", password_in[33], password_out[33];
-	float          mission_value, mode_value, players_value = 2, cheats_value;
+	float          mission_value, mode_value, players_value = 2, cheats_value, control_value = 1;
 	bool           in_lobby, is_host, two_sides;
 
 	void find_missions( const char* folder )
@@ -136,7 +137,7 @@ namespace
 
 page::settings page::chosen()
 {
-	return { my_name, my_server, password_out, mission_count ? &missions[( int )mission_value] : nullptr, ( int )players_value, mode_value != 0, cheats_value != 0 };
+	return { my_name, my_server, password_out, mission_count ? &missions[( int )mission_value] : nullptr, ( int )players_value, mode_value != 0, cheats_value != 0, control_value != 0 };
 }
 
 void page::servers( const char ( *lines )[80], int count )
@@ -221,6 +222,7 @@ void page::start( const gtm_api* api, const actions& what )
 	options[players].low = 2, options[players].high = most_players, options[players].step = 1;
 	text( host_password, "Password, empty for none", nullptr, password_out, sizeof password_out, true );
 	set( cheats, GTM_TOGGLE, "Allow cheats", "cheats", &cheats_value );
+	set( control, GTM_TOGGLE, "Allow Direct Control", "control", &control_value );
 	set( host, GTM_ACTION, "Open the server" );
 	set( lobby_title, GTM_HEADING, title );
 	for ( int i = 0; i < most_players; ++i )

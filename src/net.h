@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-const int net_protocol      = 2;
+const int net_protocol      = 3;
 const int net_max_peers     = 7;
 const int net_max_message   = 16384; // reliable
 const int net_max_datagram  = 1162;  // unreliable

@@ -28,32 +28,13 @@ namespace
 		fired      // host: shells, and unreliable: bullets
 	};
 
-	const size_t timer_vt_pause = offset( 0x28, 0x1c ); // void( ctrltimer, u8 )
-	size_t       timer_paused()
-	{
-		return offset( 0x2ac, 0x298, 0x110 );
-	}
-	const char* pause_key_in = armor ? "adv_game" : "adv_interf";
-	size_t      pause_key_begin()
-	{
-		return offset( 0x44380, 0x43d70, 0xb0410 );
-	} // what the pause key does
-	size_t pause_key_end()
-	{
-		return offset( 0x445f0, 0x43fe0, 0xb055a );
-	}
-	const size_t do_pause         = 0xb03e0;                 // Steel Armor, adv_game: void( intereff, void*, float[3] ), the pause key as long as the last number is below 0
-	const size_t gamespec_side    = offset( 0x260, 0x274 );  // and the enemy's
-	const size_t gamespec_vt_pace = offset( 0xa0, 0x64 );    // void( gamespec, int ): 0 is normal speed
-	const size_t trigman_end_in   = offset( 0x2a8, 0x2e30 ); // float seconds, -1 without an end in sight
-	const size_t trigman_over     = offset( 0xf51, 0x2e6c ); // u8
-	const size_t window_goes_on   = offset( 0x2a9, 0x12b );  // u8, the engine's option lost_fwork: work while another window is in front
-	const size_t cocpits_tank     = 0x1e0;                   // Steel Armor, u32: the player sits in this one of the tanks
-	const size_t cocpits_tanks    = 0x208;                   // tank[], and the count at + 8
-	const size_t tank_size        = 0x7b0;
-	const size_t tank_techn       = 0x50;
-	const size_t cocpits_vt_sit   = 0x18; // void( cocpits, u32 )
-	const int    most_platoons    = 256;
+	const size_t do_pause       = 0xb03e0; // Steel Armor, adv_game: void( intereff, void*, float[3] ), the pause key as long as the last number is below 0
+	const size_t cocpits_tank   = 0x1e0;   // Steel Armor, u32: the player sits in this one of the tanks
+	const size_t cocpits_tanks  = 0x208;   // tank[], and the count at + 8
+	const size_t tank_size      = 0x7b0;
+	const size_t tank_techn     = 0x50;
+	const size_t cocpits_vt_sit = 0x18; // void( cocpits, u32 )
+	const int    most_platoons  = 256;
 
 	const gtm_api* gt;
 	session        s;
@@ -260,11 +241,11 @@ namespace
 			return;
 		}
 		allowed = true;
-		if ( armor && set_up && ( at<uint8_t>( timer, timer_paused() ) != 0 ) != on_now )
+		if ( armor && set_up && ( at<uint8_t>( timer, timer_paused ) != 0 ) != on_now )
 		{
 			// more than the timer changes with it: the sound, and at the first time the start of the mission
 			float pressed[3] = { 0, 0, -1 };
-			( ( void ( * )( void*, void*, float* ) )( ( char* )gt->module( pause_key_in ) + do_pause ) )( gt->find( "i_intereff", "intereff" ), nullptr, pressed );
+			( ( void ( * )( void*, void*, float* ) )( ( char* )gt->module( "adv_game" ) + do_pause ) )( gt->find( "i_intereff", "intereff" ), nullptr, pressed );
 		}
 		else
 		{
@@ -344,16 +325,36 @@ namespace
 		return trigman && at<uint8_t>( trigman, trigman_over );
 	}
 
+	bool in_pause_key( char* code )
+	{
+#ifdef _WIN64
+		DWORD64 base;
+		auto    function = RtlLookupFunctionEntry( ( DWORD64 )code, &base, nullptr );
+		if ( !function || ( void* )base != gt->module( "adv_interf" ) )
+		{
+			return false;
+		}
+		// a part of a function names the part before it, behind its own unwind codes
+		for ( auto info = ( const uint8_t* )base + function->UnwindData; info[0] >> 3 & UNW_FLAG_CHAININFO; info = ( const uint8_t* )base + function->UnwindData )
+		{
+			function = ( PRUNTIME_FUNCTION )( info + 4 + ( ( info[2] + 1 ) & ~1 ) * 2 );
+		}
+		return function->BeginAddress == pause_key || function->BeginAddress == pause_key2;
+#else
+		const size_t from = ( size_t )( code - ( char* )gt->module( "adv_game" ) );
+		return from >= 0xb0410 && from < 0xb055a;
+#endif
+	}
+
 	void ENGINE on_pause( void* timer, char wanted )
 	{
 		// the mission's script starts and stops the time too: only the key of a player says that he is ready
-		size_t from   = ( size_t )( ( char* )__builtin_return_address( 0 ) - ( char* )gt->module( pause_key_in ) );
-		bool   by_key = from >= pause_key_begin() && from < pause_key_end();
+		const bool by_key = in_pause_key( ( char* )__builtin_return_address( 0 ) );
 		if ( allowed || !on || !set_up || finished() )
 		{
 			return engine_pause( timer, wanted );
 		}
-		bool is = at<uint8_t>( timer, timer_paused() ) != 0;
+		bool is = at<uint8_t>( timer, timer_paused ) != 0;
 		if ( s.host && running )
 		{
 			if ( is != ( wanted != 0 ) )
@@ -546,6 +547,10 @@ namespace
 			return false;
 		}
 		steer_seen[who] = number, last_seen[who] = GetTickCount();
+		if ( !s.control )
+		{
+			return false;
+		}
 		h.vehicle = car.uid && owner_of( car ) == who ? orders::find( car ) : nullptr;
 		h.soldier = man.uid && owner_of( man ) == who ? orders::find( man ) : nullptr;
 		h.rider   = rider.uid && owner_of( rider ) == who ? orders::find( rider ) : nullptr;
@@ -639,11 +644,12 @@ namespace
 			{
 				return net_drop( link, e.peer );
 			}
-			if ( !deploys || budget[who] < 1 )
+			if ( running || budget[who] < 1 )
 			{
 				return;
 			}
-			bool good = owner_of( p.squad ) == who && placement::put( p );
+			// a guest whose PC loads faster can be too early: he hears where the squad stands, or the two games would differ
+			bool good = deploys && owner_of( p.squad ) == who && placement::put( p );
 			budget[who] -= 1;
 			writer w;
 			if ( good )
@@ -825,12 +831,12 @@ namespace
 		{
 			return;
 		}
-		uint32_t mine = at<uint32_t>( gamespec, gamespec_side ), theirs = at<uint32_t>( gamespec, gamespec_side + 4 );
+		uint32_t mine = at<uint32_t>( gamespec, gamespec_player_side ), theirs = at<uint32_t>( gamespec, gamespec_player_side + 4 );
 		uint8_t  side = s.players[s.me].side & 1;
 		sides[side] = mine, sides[!side] = theirs;
 		engine_pause = ( decltype( engine_pause ) )gt->hook_vtable( at<void*>( timer, 0 ), timer_vt_pause, ( void* )on_pause );
-		engine_pace  = ( decltype( engine_pace ) )gt->hook_vtable( at<void*>( gamespec, 0 ), gamespec_vt_pace, ( void* )on_pace );
-		gt->session( GTM_SESSION | ( s.host ? 0 : GTM_GUEST ) | ( s.cheats ? GTM_CHEATS : 0 ) );
+		engine_pace  = ( decltype( engine_pace ) )gt->hook_vtable( at<void*>( gamespec, 0 ), gamespec_vt_set_speed, ( void* )on_pace );
+		gt->session( GTM_SESSION | ( s.host ? 0 : GTM_GUEST ) | ( s.cheats ? GTM_CHEATS : 0 ) | ( s.control ? 0 : GTM_NO_CONTROL ) );
 		pause( true );
 		for ( player& p : s.players )
 		{
