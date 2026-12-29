@@ -8,7 +8,8 @@ HUB_HOST   the address to listen on, 127.0.0.1 if not set
 HUB_PROXY  the reverse proxy: addresses or networks with commas. Only these may name a client in X-Forwarded-For.
 HUB_LAN    the hub's own network, if players are in it: the hub sees no public address for them and believes theirs.
 
-The files in site/ next to this file are the web page. Without them the hub is only the list for the game.
+The files in site/ next to this file are the web page, from https://github.com/MattFor/tactics.mattfor.com. Without them
+the hub is only the list for the game.
 """
 
 import asyncio
@@ -59,6 +60,8 @@ KINDS = {
 	".webp": "image/webp",
 	".mp4": "video/mp4",
 	".jpg": "image/jpeg",
+	".png": "image/png",
+	".ico": "image/x-icon",
 	".txt": "text/plain",
 	".xml": "application/xml",
 }
@@ -300,6 +303,8 @@ async def answer(reader, peer):
 		return *page(), method, ""
 	match = re.fullmatch("/v1/servers(?:/([0-9a-f]{32})(/join)?)?", path)
 	if not match:
+		if reads and "/404" in SITE and not path.startswith("/v1/"):
+			return *SITE["/404"], method, "", 404
 		raise Refused(404, "no such page")
 	name, joins = match.groups()
 	if (method, name) == ("GET", None):
@@ -345,7 +350,8 @@ async def serve(reader, writer):
 		method = None
 		more = ""
 		if type(value) is tuple:
-			kind, body, method, part = value
+			kind, body, method, part, *other = value
+			status = other[0] if other else status
 			cache = "no-cache" if kind.startswith("text/html") else "max-age=600"
 			more = "Accept-Ranges: bytes\r\n"
 			wanted = re.fullmatch("bytes=([0-9]{1,9})-([0-9]{0,9})", part)  # Safari plays no video without it

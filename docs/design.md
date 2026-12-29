@@ -93,7 +93,7 @@ log or a disk.
 
 `GET /` is a web page with the open servers of all games and protocols. The names come from strangers, so every field is
 escaped, and the page's Content-Security-Policy allows only the hub's own script. Only the files that the hub found in
-`hub/site` at its start can be read.
+`site` at its start can be read.
 
 | Request                             | Body or answer                                                                 |
 |-------------------------------------|--------------------------------------------------------------------------------|
